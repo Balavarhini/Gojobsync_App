@@ -1,0 +1,97 @@
+import {
+  Inter_400Regular,
+  Inter_500Medium,
+  Inter_600SemiBold,
+  Inter_700Bold,
+  Inter_800ExtraBold,
+  useFonts,
+} from '@expo-google-fonts/inter';
+import { useEffect } from 'react';
+import { Stack } from 'expo-router';
+import * as SplashScreen from 'expo-splash-screen';
+import { StatusBar } from 'expo-status-bar';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { DrawerProvider } from '../components/AppDrawer';
+import { SplashOverlay } from '../components/SplashOverlay';
+import { AuthProvider, useAuth } from '../lib/auth';
+import { I18nProvider, useI18n } from '../lib/i18n';
+import { ThemeProvider, useTheme } from '../lib/theme';
+
+SplashScreen.preventAutoHideAsync().catch(() => { });
+
+function RootNavigator() {
+  const { colors, fontFamily, isDark } = useTheme();
+  const { t } = useI18n();
+  const { booting, initError, retryInit } = useAuth();
+
+  useEffect(() => {
+    SplashScreen.hideAsync().catch(() => { });
+  }, []);
+
+  return (
+    <DrawerProvider>
+      <StatusBar style={isDark ? 'light' : 'dark'} />
+      <Stack
+        screenOptions={{
+          headerTintColor: colors.textPrimary,
+          headerStyle: { backgroundColor: colors.tabBar },
+          headerTitleStyle: { fontFamily: fontFamily.bold, fontSize: 17 },
+          headerShadowVisible: false,
+          contentStyle: { backgroundColor: colors.bgBottom },
+        }}
+      >
+        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+        <Stack.Screen name="job/[id]" options={{ title: 'Job details' }} />
+        <Stack.Screen name="settings" options={{ title: t('settings.title') }} />
+        <Stack.Screen name="packages" options={{ title: 'Career Packages' }} />
+        <Stack.Screen name="help-center" options={{ title: t('settings.helpCenter') }} />
+        <Stack.Screen name="faqs" options={{ title: t('settings.faqs') }} />
+        <Stack.Screen
+          name="login"
+          options={{ title: 'Log in', presentation: 'modal', headerShown: false }}
+        />
+        <Stack.Screen
+          name="register"
+          options={{ title: 'Create account', presentation: 'modal', headerShown: false }}
+        />
+        <Stack.Screen
+          name="verify-email"
+          options={{ title: 'Verify Email', presentation: 'modal', headerShown: false }}
+        />
+        <Stack.Screen
+          name="forgot-password"
+          options={{ title: 'Forgot Password', presentation: 'modal', headerShown: false }}
+        />
+        <Stack.Screen
+          name="reset-password"
+          options={{ title: 'Reset Password', presentation: 'modal', headerShown: false }}
+        />
+      </Stack>
+      <SplashOverlay ready={!booting && !initError} error={initError} onRetry={retryInit} />
+    </DrawerProvider>
+  );
+}
+
+export default function RootLayout() {
+  const [fontsLoaded] = useFonts({
+    Inter_400Regular,
+    Inter_500Medium,
+    Inter_600SemiBold,
+    Inter_700Bold,
+    Inter_800ExtraBold,
+  });
+
+  if (!fontsLoaded) return null;
+
+  return (
+    <SafeAreaProvider>
+      <ThemeProvider>
+        <I18nProvider>
+          <AuthProvider>
+            <RootNavigator />
+          </AuthProvider>
+        </I18nProvider>
+      </ThemeProvider>
+    </SafeAreaProvider>
+  );
+}

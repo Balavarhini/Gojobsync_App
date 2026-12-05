@@ -1,0 +1,413 @@
+import { Candidate } from './api';
+
+export const GENDER_OPTIONS = ['Male', 'Female', 'Other', 'Prefer not to say'] as const;
+
+export const DEPARTMENT_CATEGORIES = [
+  'IT / Software Development',
+  'Software Engineering',
+  'Web Development',
+  'Mobile Application Development',
+  'Data Science & Analytics',
+  'AI / Machine Learning',
+  'DevOps / Cloud',
+  'Cybersecurity',
+  'Product Management',
+  'Project Management',
+  'UI / UX Design',
+  'Quality Assurance / Testing',
+  'Business Analysis',
+  'Sales',
+  'Marketing',
+  'Human Resources',
+  'Finance & Accounting',
+  'Customer Support',
+  'Operations',
+  'Logistics & Supply Chain',
+  'Manufacturing',
+  'Healthcare',
+  'Education',
+  'Hospitality',
+  'Construction',
+  'Government',
+  'Other',
+] as const;
+
+export const EMPLOYMENT_TYPES = ['Full-time', 'Part-time', 'Contract', 'Internship'] as const;
+export const WORK_MODES = ['Office', 'Hybrid', 'Remote'] as const;
+export const CURRENCIES = ['INR', 'USD', 'EUR', 'GBP', 'AED', 'SGD'] as const;
+export const SALARY_PERIODS = ['Annual', 'Monthly'] as const;
+
+export const NOTICE_PERIODS = [
+  'Immediate',
+  '7 Days',
+  '15 Days',
+  '30 Days',
+  '45 Days',
+  '60 Days',
+  '90 Days',
+  'More than 90 Days',
+  'Negotiable',
+] as const;
+
+export const EDUCATION_LEVELS = [
+  '10th / Secondary',
+  '12th / Higher Secondary',
+  'Diploma',
+  'Undergraduate',
+  'Postgraduate',
+  "Master's Degree",
+  'Doctorate / PhD',
+  'Certification',
+  'Other',
+] as const;
+
+export const DEGREES = [
+  'B.E.',
+  'B.Tech.',
+  'B.Sc.',
+  'B.Com.',
+  'BBA',
+  'BCA',
+  'BA',
+  'M.E.',
+  'M.Tech.',
+  'M.Sc.',
+  'MBA',
+  'MCA',
+  'MA',
+  'PhD',
+  'Diploma',
+  'Other',
+] as const;
+
+export const PREFERRED_LOCATIONS = [
+  'Chennai',
+  'Bengaluru',
+  'Hyderabad',
+  'Mumbai',
+  'Pune',
+  'Delhi NCR',
+  'Coimbatore',
+  'Kochi',
+  'Remote',
+  'Hybrid',
+] as const;
+
+export const PREFERRED_DEPARTMENTS = [
+  'IT',
+  'Software Development',
+  'Engineering',
+  'Data Analytics',
+  'Marketing',
+  'Sales',
+  'Finance',
+  'HR',
+  'Operations',
+  'Design',
+  'Customer Support',
+] as const;
+
+export const SUGGESTED_SKILLS = [
+  'React',
+  'React Native',
+  'JavaScript',
+  'TypeScript',
+  'HTML',
+  'CSS',
+  'Node.js',
+  'Next.js',
+  'Python',
+  'Java',
+  'SQL',
+  'PostgreSQL',
+  'MongoDB',
+  'AWS',
+  'Docker',
+  'Git',
+  'UI/UX',
+  'Figma',
+  'Spring Boot',
+  'Flutter',
+] as const;
+
+export const LOCATION_TREE: Record<string, Record<string, string[]>> = {
+  India: {
+    'Tamil Nadu': ['Chennai', 'Coimbatore', 'Madurai', 'Trichy', 'Salem', 'Hosur'],
+    Karnataka: ['Bengaluru', 'Mysuru', 'Mangaluru', 'Hubballi'],
+    Maharashtra: ['Mumbai', 'Pune', 'Nagpur', 'Nashik', 'Thane'],
+    Telangana: ['Hyderabad', 'Warangal', 'Nizamabad'],
+    'Delhi NCR': ['New Delhi', 'Gurugram', 'Noida', 'Faridabad', 'Ghaziabad'],
+    Kerala: ['Kochi', 'Thiruvananthapuram', 'Kozhikode', 'Thrissur'],
+    'Andhra Pradesh': ['Visakhapatnam', 'Vijayawada', 'Tirupati'],
+    Gujarat: ['Ahmedabad', 'Surat', 'Vadodara'],
+    'West Bengal': ['Kolkata', 'Siliguri', 'Durgapur'],
+    Rajasthan: ['Jaipur', 'Udaipur', 'Jodhpur'],
+  },
+  'United States': {
+    California: ['San Francisco', 'Los Angeles', 'San Jose', 'San Diego'],
+    'New York': ['New York City', 'Buffalo', 'Albany'],
+    Texas: ['Austin', 'Dallas', 'Houston'],
+    Washington: ['Seattle', 'Bellevue', 'Redmond'],
+  },
+  'United Kingdom': {
+    England: ['London', 'Manchester', 'Birmingham', 'Leeds'],
+    Scotland: ['Edinburgh', 'Glasgow'],
+  },
+  'United Arab Emirates': {
+    Dubai: ['Dubai'],
+    'Abu Dhabi': ['Abu Dhabi'],
+    Sharjah: ['Sharjah'],
+  },
+  Singapore: {
+    Singapore: ['Singapore'],
+  },
+};
+
+export function validatePostalCode(country: string, code: string): string | null {
+  const c = code.trim();
+  if (!c) return null;
+  if (country === 'India' && !/^\d{6}$/.test(c)) {
+    return 'Indian PIN code must be 6 digits';
+  }
+  if (country === 'United States' && !/^\d{5}(-\d{4})?$/.test(c)) {
+    return 'US ZIP code must be 5 digits';
+  }
+  if (c.length < 3 || c.length > 12) {
+    return 'Enter a valid postal code';
+  }
+  return null;
+}
+
+export type CompletionKey =
+  | 'resume'
+  | 'personal'
+  | 'skills'
+  | 'experience'
+  | 'education';
+
+export type CompletionItem = {
+  key: CompletionKey;
+  shortLabel: string;
+  label: string;
+  weight: number;
+  earned: number;
+  sectionPercentage: number;
+  completed: boolean;
+  prompt: string;
+  missingFields: string[];
+};
+
+export type CompletionSummary = {
+  percentage: number;
+  completedSections: number;
+  totalSections: number;
+  items: CompletionItem[];
+  prompts: string[];
+  missingChecklist: string[];
+  hasResume: boolean;
+  isFresher: boolean;
+};
+
+const isReal = (v?: string | null) => {
+  if (!v) return false;
+  const clean = v.trim().toLowerCase();
+  return Boolean(clean && clean !== 'na' && clean !== 'n/a' && clean !== 'none' && clean !== 'null');
+};
+
+export function calculateProfileCompletion(c: Candidate | null): CompletionSummary {
+  if (!c) {
+    return {
+      percentage: 0,
+      completedSections: 0,
+      totalSections: 5,
+      items: [],
+      prompts: [],
+      missingChecklist: [],
+      hasResume: false,
+      isFresher: false,
+    };
+  }
+
+  // 1. Main Resume Upload (20%) — complete only when a valid PDF is uploaded
+  const hasResume = Boolean(
+    (c.hasResume || c.resume?.fileName) &&
+      (!c.resume?.fileType || c.resume.fileType.toUpperCase() === 'PDF')
+  );
+  const resumeEarned = hasResume ? 20 : 0;
+
+  // 2. Personal Information (20% = 4% each for name, email, phone, location, headline/summary)
+  const hasName = isReal(c.name);
+  const hasEmail = isReal(c.email);
+  const hasPhone = isReal(c.phone);
+  const hasLocation = isReal(c.location) || isReal(c.city) || (isReal(c.state) && isReal(c.country));
+  const hasHeadlineOrSummary = isReal(c.headline) || isReal(c.summary);
+  const personalChecks = [
+    { ok: hasName, label: 'Full Name' },
+    { ok: hasEmail, label: 'Email Address' },
+    { ok: hasPhone, label: 'Phone Number' },
+    { ok: hasLocation, label: 'Location' },
+    { ok: hasHeadlineOrSummary, label: 'Headline / Summary' },
+  ];
+  const personalCount = personalChecks.filter((p) => p.ok).length;
+  const personalEarned = Math.round((personalCount / 5) * 20);
+  const personalMissing = personalChecks.filter((p) => !p.ok).map((p) => p.label);
+
+  // 3. Skills (20%, proportional up to 5 skills; 0% if empty)
+  let skillCount = c.skillItems?.length ?? 0;
+  if (skillCount === 0 && isReal(c.skills) && c.skills !== '[]') {
+    try {
+      const arr = JSON.parse(c.skills);
+      if (Array.isArray(arr)) skillCount = arr.filter((s) => isReal(String(s))).length;
+    } catch {
+      skillCount = c.skills.split(',').filter((s) => isReal(s)).length;
+    }
+  }
+  const skillsRatio = skillCount === 0 ? 0 : Math.min(1, skillCount / 5);
+  const skillsEarned = Math.round(skillsRatio * 20);
+  const skillsMissing =
+    skillCount === 0
+      ? ['Add at least 1 skill']
+      : skillCount < 5
+        ? [`Add ${5 - skillCount} more skill${5 - skillCount > 1 ? 's' : ''} for full 20%`]
+        : [];
+
+  // 5. Education (15% — proportional on degree, institution, graduation year, and specialization if available)
+  let eduEarned = 0;
+  const eduMissing: string[] = [];
+  if ((c.educations?.length ?? 0) > 0) {
+    const best = c.educations!.reduce((maxRatio, edu) => {
+      const hasReq = [
+        isReal(edu.degree),
+        isReal(edu.institutionName),
+        Boolean(edu.yearOfPassing && edu.yearOfPassing > 1950),
+      ];
+      const reqCount = hasReq.filter(Boolean).length;
+      const ratio = reqCount === 3 ? 1 : (reqCount + (isReal(edu.specialization) ? 0.5 : 0)) / 3.5;
+      return Math.max(maxRatio, Math.min(1, ratio));
+    }, 0);
+    eduEarned = Math.round(best * 15);
+    const first = c.educations![0];
+    if (!isReal(first.degree)) eduMissing.push('Degree');
+    if (!isReal(first.institutionName)) eduMissing.push('Institution');
+    if (!first.yearOfPassing) eduMissing.push('Graduation Year');
+  } else if (isReal(c.education)) {
+    eduEarned = 8;
+    eduMissing.push('Structured Degree, Institution & Graduation Year');
+  } else {
+    eduMissing.push('Education details');
+  }
+
+  // 4. Work Experience (25% — Completed when at least 1 valid experience exists OR Fresher is selected)
+  const isFresher = /\bfresher\b/i.test(c.experience || '');
+  let expEarned = 0;
+  const expMissing: string[] = [];
+  let hasValidExperience = false;
+  if ((c.experiences?.length ?? 0) > 0) {
+    const validEntry = c.experiences!.find(
+      (exp) =>
+        isReal(exp.companyName) &&
+        isReal(exp.jobTitle) &&
+        isReal(exp.startDate) &&
+        Boolean(exp.currentlyWorking || isReal(exp.endDate))
+    );
+    if (validEntry) {
+      hasValidExperience = true;
+      expEarned = 25;
+    } else {
+      const best = c.experiences!.reduce((maxRatio, exp) => {
+        const checks = [
+          isReal(exp.companyName),
+          isReal(exp.jobTitle),
+          isReal(exp.startDate),
+          Boolean(exp.currentlyWorking || isReal(exp.endDate)),
+        ];
+        return Math.max(maxRatio, checks.filter(Boolean).length / 4);
+      }, 0);
+      expEarned = Math.round(best * 25);
+      const first = c.experiences![0];
+      if (!isReal(first.companyName)) expMissing.push('Company Name');
+      if (!isReal(first.jobTitle)) expMissing.push('Job Title');
+      if (!isReal(first.startDate)) expMissing.push('Start Date');
+      if (!first.currentlyWorking && !isReal(first.endDate)) expMissing.push('End Date');
+    }
+  } else if (isFresher) {
+    expEarned = 25;
+  } else {
+    expMissing.push('Work Experience (or select Fresher)');
+  }
+
+  const items: CompletionItem[] = [
+    {
+      key: 'resume',
+      shortLabel: 'Main Resume Upload',
+      label: '1. Main Resume Upload',
+      weight: 20,
+      earned: resumeEarned,
+      sectionPercentage: Math.round((resumeEarned / 20) * 100),
+      completed: resumeEarned === 20,
+      prompt: 'Upload your main resume (PDF, DOC, or DOCX up to 5 MB).',
+      missingFields: hasResume ? [] : ['Main Resume'],
+    },
+    {
+      key: 'personal',
+      shortLabel: 'Personal Information',
+      label: '2. Personal Information',
+      weight: 20,
+      earned: personalEarned,
+      sectionPercentage: Math.round((personalEarned / 20) * 100),
+      completed: personalEarned === 20,
+      prompt: personalMissing.length > 0 ? `Complete Personal Info: ${personalMissing.join(', ')}.` : '',
+      missingFields: personalMissing,
+    },
+    {
+      key: 'skills',
+      shortLabel: 'Skills',
+      label: '3. Skills',
+      weight: 20,
+      earned: skillsEarned,
+      sectionPercentage: Math.round((skillsEarned / 20) * 100),
+      completed: skillsEarned === 20,
+      prompt: skillsMissing[0] || '',
+      missingFields: skillsMissing,
+    },
+    {
+      key: 'experience',
+      shortLabel: 'Work Experience',
+      label: '4. Work Experience',
+      weight: 25,
+      earned: expEarned,
+      sectionPercentage: Math.round((expEarned / 25) * 100),
+      completed: expEarned === 25,
+      prompt: expMissing.length > 0 ? `Complete Work Experience: ${expMissing.join(', ')}.` : '',
+      missingFields: expMissing,
+    },
+    {
+      key: 'education',
+      shortLabel: 'Education',
+      label: '5. Education',
+      weight: 15,
+      earned: eduEarned,
+      sectionPercentage: Math.round((eduEarned / 15) * 100),
+      completed: eduEarned === 15,
+      prompt: eduMissing.length > 0 ? `Complete Education: ${eduMissing.join(', ')}.` : '',
+      missingFields: eduMissing,
+    },
+  ];
+
+  const totalPercentage = Math.min(100, resumeEarned + personalEarned + skillsEarned + expEarned + eduEarned);
+  const done = items.filter((x) => x.completed).length;
+  const prompts = items.filter((x) => !x.completed && x.prompt).map((x) => x.prompt);
+  const missingChecklist = items.flatMap((x) => x.missingFields);
+
+  return {
+    percentage: totalPercentage,
+    completedSections: done,
+    totalSections: items.length,
+    items,
+    prompts,
+    missingChecklist,
+    hasResume,
+    isFresher,
+  };
+}
+

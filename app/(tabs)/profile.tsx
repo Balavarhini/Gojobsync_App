@@ -1,0 +1,1709 @@
+import { Ionicons } from '@expo/vector-icons';
+import * as DocumentPicker from 'expo-document-picker';
+import * as ImagePicker from 'expo-image-picker';
+import { useRouter } from 'expo-router';
+import { useEffect, useMemo, useState } from 'react';
+import {
+  ActivityIndicator,
+  Alert,
+  Image,
+  Linking,
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useDrawer } from '../../components/AppDrawer';
+import { AiSummaryModal } from '../../components/AiSummaryModal';
+import { PdfViewerModal } from '../../components/PdfViewerModal';
+import {
+  EducationModal,
+  ExperienceModal,
+  ResumeReviewModal,
+  ReviewedResumePayload,
+} from '../../components/ProfileModals';
+import {
+  CollapsibleSection,
+  DatePickerField,
+  SearchableSelect,
+} from '../../components/ProfilePickers';
+import {
+  AuthGate,
+  Avatar,
+  Button,
+  Chip,
+  Field,
+  ScreenBackground,
+  SectionHeader,
+} from '../../components/ui';
+import {
+  api,
+  API_URL,
+  CandidateEducation,
+  CandidateExperience,
+  CandidateSkill,
+  parseSkills,
+  ResumeExtraction,
+  uploadWithProgress,
+} from '../../lib/api';
+import { useAuth } from '../../lib/auth';
+import { useI18n } from '../../lib/i18n';
+import {
+  calculateProfileCompletion,
+  CompletionKey,
+  CURRENCIES,
+  EMPLOYMENT_TYPES,
+  GENDER_OPTIONS,
+  LOCATION_TREE,
+  NOTICE_PERIODS,
+  PREFERRED_DEPARTMENTS,
+  PREFERRED_LOCATIONS,
+  SALARY_PERIODS,
+  SUGGESTED_SKILLS,
+  validatePostalCode,
+  WORK_MODES,
+} from '../../lib/profileData';
+import { useTheme } from '../../lib/theme';
+
+const MAX_BYTES = 5 * 1024 * 1024;
+
+function formatBytes(bytes?: number | null): string {
+  if (!bytes) return '';
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+function parseJsonList(val?: string | null): string[] {
+  if (!val) return [];
+  try {
+    const p = JSON.parse(val);
+    if (Array.isArray(p)) return p.map(String);
+  } catch {
+    /* csv */
+  }
+  return val
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+type SectionKey = 'personal' | 'skills' | 'location' | 'preferences' | null;
+
+function ProfileForm() {
+  const router = useRouter();
+  const drawer = useDrawer();
+  const insets = useSafeAreaInsets();
+  const { t } = useI18n();
+  const { candidate, saveProfile, refreshProfile, logout } = useAuth();
+  const { colors, brand, radius, spacing, typography, shadows, fontFamily } = useTheme();
+  const [toastMsg, setToastMsg] = useState<string | null>(null);
+
+  // Which inline section is in edit mode
+  const [editingSection, setEditingSection] = useState<SectionKey>(null);
+  const [photoPreviewOpen, setPhotoPreviewOpen] = useState(false);
+
+  // Personal
+  const [name, setName] = useState('');
+  const [phone, setPhone] = useState('');
+  const [headline, setHeadline] = useState('');
+  const [gender, setGender] = useState('');
+  const [dob, setDob] = useState('');
+  const [summary, setSummary] = useState('');
+  const [languages, setLanguages] = useState('');
+  const [linkedinUrl, setLinkedinUrl] = useState('');
+  const [githubUrl, setGithubUrl] = useState('');
+  const [portfolioUrl, setPortfolioUrl] = useState('');
+
+  // Location
+  const [country, setCountry] = useState('India');
+  const [stateName, setStateName] = useState('');
+  const [city, setCity] = useState('');
+  const [locality, setLocality] = useState('');
+  const [fullAddress, setFullAddress] = useState('');
+  const [postalCode, setPostalCode] = useState('');
+
+  // Skills, Experience, Education
+  const [skills, setSkills] = useState<CandidateSkill[]>([]);
+  const [skillInput, setSkillInput] = useState('');
+  const [experiences, setExperiences] = useState<CandidateExperience[]>([]);
+  const [educations, setEducations] = useState<CandidateEducation[]>([]);
+
+  // Salary & Preferences
+  const [currentSalaryCurrency, setCurrentSalaryCurrency] = useState('INR');
+  const [currentSalary, setCurrentSalary] = useState('');
+  const [currentSalaryPeriod, setCurrentSalaryPeriod] = useState('Annual');
+  const [expectedSalaryCurrency, setExpectedSalaryCurrency] = useState('INR');
+  const [expectedSalary, setExpectedSalary] = useState('');
+  const [expectedSalaryPeriod, setExpectedSalaryPeriod] = useState('Annual');
+  const [noticePeriod, setNoticePeriod] = useState('');
+  const [prefLocations, setPrefLocations] = useState<string[]>([]);
+  const [prefLocInput, setPrefLocInput] = useState('');
+  const [prefDepartments, setPrefDepartments] = useState<string[]>([]);
+  const [preferredRoles, setPreferredRoles] = useState('');
+  const [employmentType, setEmploymentType] = useState('Full-time');
+  const [preferredWorkMode, setPreferredWorkMode] = useState('Hybrid');
+  const [preferredIndustries, setPreferredIndustries] = useState('');
+  const [isFresher, setIsFresher] = useState(false);
+
+  // Upload & Modals
+  const [saving, setSaving] = useState(false);
+  const [photoBusy, setPhotoBusy] = useState(false);
+  const [resumeBusy, setResumeBusy] = useState(false);
+  const [uploadPct, setUploadPct] = useState(0);
+  const [extraction, setExtraction] = useState<ResumeExtraction | null>(null);
+  const [reviewOpen, setReviewOpen] = useState(false);
+  const [pdfViewerOpen, setPdfViewerOpen] = useState(false);
+  const [aiSummaryOpen, setAiSummaryOpen] = useState(false);
+  const [expModalOpen, setExpModalOpen] = useState(false);
+  const [editingExpIdx, setEditingExpIdx] = useState<number | null>(null);
+  const [eduModalOpen, setEduModalOpen] = useState(false);
+  const [editingEduIdx, setEditingEduIdx] = useState<number | null>(null);
+
+  const syncFromCandidate = () => {
+    if (!candidate) return;
+    setName(candidate.name || '');
+    setPhone(candidate.phone || '');
+    setHeadline(candidate.headline || '');
+    setGender(candidate.gender || '');
+    setDob(candidate.dob || '');
+    setSummary(candidate.summary || '');
+    setLanguages(candidate.languages || '');
+    setLinkedinUrl(candidate.linkedinUrl || '');
+    setGithubUrl(candidate.githubUrl || '');
+    setPortfolioUrl(candidate.portfolioUrl || '');
+
+    setCountry(candidate.country || 'India');
+    setStateName(candidate.state || '');
+    setCity(candidate.city || candidate.location || '');
+    setLocality(candidate.locality || '');
+    setFullAddress(candidate.fullAddress || '');
+    setPostalCode(candidate.postalCode || '');
+
+    if (candidate.skillItems && candidate.skillItems.length > 0) {
+      setSkills(candidate.skillItems);
+    } else {
+      setSkills(
+        parseSkills(candidate.skills).map((s) => ({
+          skillName: s,
+          source: 'manual',
+          verifiedByUser: true,
+        }))
+      );
+    }
+
+    setExperiences(candidate.experiences || []);
+    setEducations(
+      [...(candidate.educations || [])].sort((a, b) => b.yearOfPassing - a.yearOfPassing)
+    );
+
+    setCurrentSalaryCurrency(candidate.currentSalaryCurrency || 'INR');
+    setCurrentSalary(candidate.currentSalary || '');
+    setCurrentSalaryPeriod(candidate.currentSalaryPeriod || 'Annual');
+    setExpectedSalaryCurrency(candidate.expectedSalaryCurrency || 'INR');
+    setExpectedSalary(candidate.expectedSalary || '');
+    setExpectedSalaryPeriod(candidate.expectedSalaryPeriod || 'Annual');
+    setNoticePeriod(candidate.noticePeriod || '');
+    setPrefLocations(parseJsonList(candidate.preferredLocations));
+    setPrefDepartments(parseJsonList(candidate.preferredDepartments));
+    setPreferredRoles(candidate.preferredRoles || '');
+    setEmploymentType(candidate.employmentType || 'Full-time');
+    setPreferredWorkMode(candidate.preferredWorkMode || 'Hybrid');
+    setPreferredIndustries(candidate.preferredIndustries || '');
+    setIsFresher(/\bfresher\b/i.test(candidate.experience || ''));
+  };
+
+  useEffect(() => {
+    if (!editingSection) {
+      syncFromCandidate();
+    }
+  }, [candidate, editingSection]);
+
+  const showSuccessToast = (msg: string) => {
+    setToastMsg(msg);
+    setTimeout(() => setToastMsg((curr) => (curr === msg ? null : curr)), 2600);
+  };
+
+  const cancelSectionEdit = () => {
+    Alert.alert('Discard changes?', 'Any unsaved edits in this section will be reverted.', [
+      { text: 'Keep editing', style: 'cancel' },
+      {
+        text: 'Discard',
+        style: 'destructive',
+        onPress: () => {
+          syncFromCandidate();
+          setEditingSection(null);
+        },
+      },
+    ]);
+  };
+
+  const completion = useMemo(() => calculateProfileCompletion(candidate), [candidate]);
+
+  const countryOptions = useMemo(() => [...Object.keys(LOCATION_TREE), 'Other'], []);
+  const stateOptions = useMemo(
+    () => (LOCATION_TREE[country] ? Object.keys(LOCATION_TREE[country]) : []),
+    [country]
+  );
+  const cityOptions = useMemo(
+    () => (LOCATION_TREE[country]?.[stateName] ? LOCATION_TREE[country][stateName] : []),
+    [country, stateName]
+  );
+
+  const filteredSuggestions = useMemo(() => {
+    const q = skillInput.trim().toLowerCase();
+    const existing = new Set(skills.map((s) => s.skillName.toLowerCase()));
+    return SUGGESTED_SKILLS.filter(
+      (s) => !existing.has(s.toLowerCase()) && (!q || s.toLowerCase().includes(q))
+    );
+  }, [skillInput, skills]);
+
+  const addSkill = (raw: string, source: 'resume' | 'manual' = 'manual') => {
+    const clean = raw.trim();
+    if (!clean) return;
+    if (skills.some((s) => s.skillName.toLowerCase() === clean.toLowerCase())) {
+      setSkillInput('');
+      return;
+    }
+    setSkills((prev) => [...prev, { skillName: clean, source, verifiedByUser: true }]);
+    setSkillInput('');
+  };
+
+  const removeSkill = (nameToRemove: string) => {
+    setSkills((prev) => prev.filter((s) => s.skillName !== nameToRemove));
+  };
+
+  const togglePrefItem = (list: string[], setList: (v: string[]) => void, item: string) => {
+    setList(list.includes(item) ? list.filter((x) => x !== item) : [...list, item]);
+  };
+
+  const pickAndUploadPhoto = async () => {
+    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!perm.granted) {
+      return Alert.alert('Permission needed', 'Allow photo library access to upload a profile photo.');
+    }
+    const res = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      allowsEditing: true,
+      aspect: [1, 1],
+      quality: 0.8,
+    });
+    if (res.canceled || !res.assets?.[0]) return;
+    const asset = res.assets[0];
+    const ext = (asset.fileName || asset.uri).split('.').pop()?.toLowerCase() || 'jpg';
+    if (!['jpg', 'jpeg', 'png', 'webp'].includes(ext)) {
+      return Alert.alert('Unsupported format', 'Please choose a JPG, JPEG, PNG, or WEBP image.');
+    }
+    if (asset.fileSize && asset.fileSize > MAX_BYTES) {
+      return Alert.alert('File too large', 'Profile photo must be 5 MB or less.');
+    }
+
+    setPhotoBusy(true);
+    try {
+      const form = new FormData();
+      form.append('file', {
+        uri: asset.uri,
+        name: asset.fileName || `photo.${ext}`,
+        type: asset.mimeType || `image/${ext === 'jpg' ? 'jpeg' : ext}`,
+      } as any);
+      await uploadWithProgress('/api/mobile/me/photo', form);
+      await saveProfile({});
+      Alert.alert('Photo updated ✓');
+    } catch (e: any) {
+      Alert.alert('Photo upload failed', e.message);
+    } finally {
+      setPhotoBusy(false);
+    }
+  };
+
+  const removePhoto = () => {
+    Alert.alert('Remove photo?', 'Your avatar will revert to your initials.', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Remove',
+        style: 'destructive',
+        onPress: async () => {
+          setPhotoBusy(true);
+          try {
+            await api('/api/mobile/me/photo', { method: 'DELETE' });
+            await saveProfile({});
+          } catch (e: any) {
+            Alert.alert('Could not remove photo', e.message);
+          } finally {
+            setPhotoBusy(false);
+          }
+        },
+      },
+    ]);
+  };
+
+  const pickAndUploadResume = async () => {
+    if (resumeBusy) return;
+    const res = await DocumentPicker.getDocumentAsync({
+      type: ['application/pdf'],
+      copyToCacheDirectory: true,
+    });
+    if (res.canceled || !res.assets?.[0]) return;
+    const file = res.assets[0];
+    const ext = (file.name || '').split('.').pop()?.toLowerCase() || '';
+    const mimeLower = (file.mimeType || '').toLowerCase();
+    const isPdfMime = !mimeLower || mimeLower === 'application/pdf' || mimeLower === 'application/x-pdf';
+    if (ext !== 'pdf' || !isPdfMime) {
+      return Alert.alert(
+        'PDF files only',
+        'Only PDF (.pdf) resumes are allowed. DOC, DOCX, and image files are not accepted.'
+      );
+    }
+    if (file.size && file.size > MAX_BYTES) {
+      return Alert.alert('File too large', 'Resume file size must be 5 MB or less.');
+    }
+
+    setResumeBusy(true);
+    setUploadPct(0);
+    try {
+      const form = new FormData();
+      form.append('file', {
+        uri: file.uri,
+        name: file.name,
+        type: 'application/pdf',
+      } as any);
+      const data = await uploadWithProgress<{ resume: any; extractedData: ResumeExtraction }>(
+        '/api/mobile/me/resume',
+        form,
+        setUploadPct
+      );
+      await refreshProfile();
+      setExtraction(data.extractedData);
+      setReviewOpen(true);
+      showSuccessToast('Resume uploaded ✓');
+    } catch (e: any) {
+      Alert.alert('Resume upload failed', e.message);
+    } finally {
+      setResumeBusy(false);
+    }
+  };
+
+  const removeResume = () => {
+    Alert.alert('Remove resume?', 'This will delete your uploaded resume.', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Remove',
+        style: 'destructive',
+        onPress: async () => {
+          setResumeBusy(true);
+          try {
+            await api('/api/mobile/me/resume', { method: 'DELETE' });
+            await refreshProfile();
+            showSuccessToast('Resume deleted ✓');
+          } catch (e: any) {
+            Alert.alert('Could not remove resume', e.message);
+          } finally {
+            setResumeBusy(false);
+          }
+        },
+      },
+    ]);
+  };
+
+  const previewOrDownloadResume = async (mode: 'preview' | 'download') => {
+    try {
+      const res = await api<{
+        resume?: { fileName?: string; fileType?: string; fileSize?: number; uploadedAt?: string; storageKey?: string };
+      }>('/api/mobile/me/resume');
+      const r = res?.resume;
+      if (!r) {
+        Alert.alert('No resume found', 'Please upload a resume first.');
+        return;
+      }
+      if (mode === 'preview') {
+        Alert.alert(
+          'Main Resume Preview',
+          `File: ${r.fileName || 'Resume'}\nType: ${r.fileType || 'PDF'}\nSize: ${formatBytes(r.fileSize)}\nUploaded: ${r.uploadedAt ? new Date(r.uploadedAt).toLocaleDateString() : 'Recently'
+          }`
+        );
+      } else {
+        if (r.storageKey && r.storageKey.startsWith('http')) {
+          await Linking.openURL(r.storageKey);
+        } else {
+          Alert.alert(
+            'Resume Ready',
+            `${r.fileName || 'Resume'} (${r.fileType || 'PDF'}, ${formatBytes(r.fileSize)}) is stored securely on your GoJobSync profile.`
+          );
+        }
+      }
+    } catch (e: any) {
+      Alert.alert('Resume unavailable', e?.message || 'Could not load resume.');
+    }
+  };
+
+  const applyExtracted = async (accepted: ReviewedResumePayload) => {
+    if (!extraction) return;
+    const nextName = accepted.applyPersonal && accepted.fullName ? accepted.fullName : name;
+    const nextPhone = accepted.applyPersonal && accepted.phone ? accepted.phone : phone;
+    const nextHeadline = accepted.applyPersonal && accepted.headline ? accepted.headline : headline;
+    const nextSummary =
+      accepted.applyPersonal && accepted.summary && !summary.trim() ? accepted.summary : summary;
+    const nextCity = accepted.applyPersonal && accepted.location ? accepted.location : city;
+    const nextLinkedin =
+      accepted.applyPersonal && accepted.linkedinUrl
+        ? linkedinUrl.trim() || accepted.linkedinUrl
+        : linkedinUrl;
+    const nextGithub =
+      accepted.applyPersonal && accepted.githubUrl
+        ? githubUrl.trim() || accepted.githubUrl
+        : githubUrl;
+    const nextPortfolio =
+      accepted.applyPersonal && accepted.portfolioUrl
+        ? portfolioUrl.trim() || accepted.portfolioUrl
+        : portfolioUrl;
+    const nextLanguages =
+      accepted.applyPersonal && accepted.languages?.length ? accepted.languages.join(', ') : languages;
+
+    if (accepted.applyPersonal) {
+      if (accepted.fullName && !name.trim()) setName(accepted.fullName);
+      if (accepted.phone && !phone.trim()) setPhone(accepted.phone);
+      if (accepted.headline) setHeadline(accepted.headline);
+      if (accepted.summary && !summary.trim()) setSummary(accepted.summary);
+      if (accepted.location) setCity(accepted.location);
+      if (accepted.linkedinUrl && !linkedinUrl.trim()) setLinkedinUrl(accepted.linkedinUrl);
+      if (accepted.githubUrl && !githubUrl.trim()) setGithubUrl(accepted.githubUrl);
+      if (accepted.portfolioUrl && !portfolioUrl.trim()) setPortfolioUrl(accepted.portfolioUrl);
+      if (accepted.languages?.length) setLanguages(accepted.languages.join(', '));
+    }
+
+    let nextSkills = skills;
+    if (accepted.skills.length > 0) {
+      const seen = new Set(skills.map((x) => x.skillName.toLowerCase()));
+      const added = accepted.skills
+        .filter((s) => !seen.has(s.toLowerCase()))
+        .map((s) => ({ skillName: s, source: 'resume' as const, verifiedByUser: true }));
+      nextSkills = [...skills, ...added];
+      setSkills(nextSkills);
+    }
+
+    let nextEdu = educations;
+    if (accepted.applyEducation && accepted.educations.length > 0) {
+      const existingEduKeys = new Set(
+        educations.map((e) => `${e.degree.toLowerCase()}|${e.institutionName.toLowerCase()}|${e.yearOfPassing}`)
+      );
+      const added: CandidateEducation[] = accepted.educations
+        .map((e) => {
+          const deg = e.qualification || '';
+          const inst = e.institution || '';
+          const yr = Number(e.end_year) || new Date().getFullYear();
+          const level =
+            e.education_level ||
+            (/m\.?tech|mba|mca|m\.?sc|m\.?e/i.test(deg)
+              ? 'Postgraduate'
+              : /diploma/i.test(deg)
+                ? 'Diploma'
+                : 'Undergraduate');
+          return {
+            educationLevel: level,
+            degree: deg,
+            specialization: e.specialization || null,
+            institutionName: inst,
+            gradingType: e.grading_type || (e.percentage?.includes('%') ? 'Percentage' : 'CGPA'),
+            gradeValue: (e.percentage || '').replace('%', '').trim() || null,
+            yearOfPassing: yr,
+          };
+        })
+        .filter(
+          (e) =>
+            e.degree &&
+            !existingEduKeys.has(`${e.degree.toLowerCase()}|${e.institutionName.toLowerCase()}|${e.yearOfPassing}`)
+        );
+      nextEdu = [...added, ...educations].sort((a, b) => b.yearOfPassing - a.yearOfPassing);
+      setEducations(nextEdu);
+    }
+
+    let nextExp = experiences;
+    if (accepted.applyExperience && accepted.experiences.length > 0) {
+      const existingExpKeys = new Set(
+        experiences.map((x) => `${x.companyName.toLowerCase()}|${x.jobTitle.toLowerCase()}|${x.startDate.toLowerCase()}`)
+      );
+      const added: CandidateExperience[] = accepted.experiences
+        .map((e) => ({
+          companyName: e.company_name || '',
+          jobTitle: e.designation || '',
+          employmentType: e.employment_type || 'Full-time',
+          startDate: e.start_date || '',
+          endDate: e.is_current ? null : e.end_date || null,
+          currentlyWorking: Boolean(e.is_current),
+          jobDescription: e.description || null,
+        }))
+        .filter(
+          (e) =>
+            (e.companyName || e.jobTitle) &&
+            !existingExpKeys.has(`${e.companyName.toLowerCase()}|${e.jobTitle.toLowerCase()}|${e.startDate.toLowerCase()}`)
+        );
+      nextExp = [...added, ...experiences];
+      setExperiences(nextExp);
+      if (nextExp.length > 0) setIsFresher(false);
+    }
+
+    setReviewOpen(false);
+    await persistChanges({
+      name: nextName,
+      phone: nextPhone,
+      headline: nextHeadline || null,
+      summary: nextSummary || null,
+      city: nextCity || null,
+      location: nextCity || location,
+      linkedinUrl: nextLinkedin || null,
+      githubUrl: nextGithub || null,
+      portfolioUrl: nextPortfolio || null,
+      languages: nextLanguages || null,
+      skillItems: nextSkills,
+      educations: nextEdu,
+      experiences: nextExp,
+      ...(nextExp.length > 0 ? { experience: `${nextExp.length} role${nextExp.length > 1 ? 's' : ''}` } : {}),
+    });
+  };
+
+  const persistChanges = async (overrides: Record<string, unknown> = {}) => {
+    if (!name.trim() || !phone.trim()) {
+      return Alert.alert('Required fields', 'Full name and mobile number are required.');
+    }
+    const postalErr = validatePostalCode(country, postalCode);
+    if (postalErr) return Alert.alert('Invalid postal code', postalErr);
+
+    setSaving(true);
+    try {
+      const locationDisplay = [city, stateName].filter(Boolean).join(', ') || city || stateName || '';
+      const activeExp = (overrides.experiences as CandidateExperience[] | undefined) || experiences;
+      const activeEdu = (overrides.educations as CandidateEducation[] | undefined) || educations;
+      const activeSkills = (overrides.skillItems as CandidateSkill[] | undefined) || skills;
+
+      const latestExp = activeExp.find((x) => x.currentlyWorking) || activeExp[0];
+      const topEdu = activeEdu[0];
+
+      await saveProfile({
+        name: name.trim(),
+        phone: phone.trim(),
+        headline: headline.trim() || null,
+        gender: gender || null,
+        dob: dob || null,
+        summary: summary.trim() || null,
+        languages: languages.trim() || null,
+        linkedinUrl: linkedinUrl.trim() || null,
+        githubUrl: githubUrl.trim() || null,
+        portfolioUrl: portfolioUrl.trim() || null,
+        country: country || null,
+        state: stateName || null,
+        city: city || null,
+        locality: locality.trim() || null,
+        fullAddress: fullAddress.trim() || null,
+        postalCode: postalCode.trim() || null,
+        location: locationDisplay,
+        skillItems: activeSkills,
+        skills: JSON.stringify(activeSkills.map((s) => s.skillName)),
+        experiences: activeExp,
+        experience: isFresher
+          ? 'Fresher'
+          : activeExp.length > 0
+            ? `${activeExp.length} role${activeExp.length > 1 ? 's' : ''}`
+            : '',
+        currentCompany: latestExp?.companyName || null,
+        currentRole: latestExp?.jobTitle || null,
+        educations: activeEdu,
+        education: topEdu
+          ? `${topEdu.degree} - ${topEdu.institutionName}`
+          : candidate?.education || '',
+        currentSalaryCurrency,
+        currentSalary: currentSalary.trim() || null,
+        currentSalaryPeriod,
+        expectedSalaryCurrency,
+        expectedSalary: expectedSalary.trim() || null,
+        expectedSalaryPeriod,
+        noticePeriod: noticePeriod || null,
+        preferredLocations: JSON.stringify(prefLocations),
+        preferredDepartments: JSON.stringify(prefDepartments),
+        preferredRoles: preferredRoles.trim() || null,
+        employmentType,
+        preferredWorkMode,
+        preferredIndustries: preferredIndustries.trim() || null,
+        ...overrides,
+      });
+      setEditingSection(null);
+      showSuccessToast('Profile updated ✓');
+    } catch (e: any) {
+      Alert.alert('Could not save', e.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleJump = (key: CompletionKey) => {
+    if (key === 'resume') return pickAndUploadResume();
+    if (key === 'education') {
+      setEditingEduIdx(educations.length > 0 ? 0 : null);
+      return setEduModalOpen(true);
+    }
+    if (key === 'experience') {
+      setEditingExpIdx(experiences.length > 0 ? 0 : null);
+      return setExpModalOpen(true);
+    }
+    if (key === 'skills') return setEditingSection('skills');
+    return setEditingSection('personal');
+  };
+
+  if (!candidate) return null;
+
+  return (
+    <ScrollView
+      style={{ flex: 1, backgroundColor: 'transparent' }}
+      contentContainerStyle={{ paddingBottom: insets.bottom + 88 }}
+      keyboardShouldPersistTaps="handled"
+    >
+      {/* Compact Navy Header */}
+      <View
+        style={{
+          backgroundColor: brand.navy900,
+          paddingTop: insets.top + spacing.md,
+          paddingHorizontal: spacing.lg,
+          paddingBottom: spacing.lg,
+        }}
+      >
+        <View style={styles.headerTopRow}>
+          <Pressable
+            onPress={drawer.open}
+            hitSlop={8}
+            style={styles.menuBtn}
+            accessibilityLabel="Open navigation menu"
+          >
+            <Ionicons name="menu" size={22} color="#FFFFFF" />
+          </Pressable>
+          <Text style={[typography.heading, { color: '#FFFFFF' }]}>{t('profile.title')}</Text>
+          <Pressable
+            onPress={() => router.push('/settings')}
+            hitSlop={8}
+            style={styles.menuBtn}
+            accessibilityLabel="Open settings"
+          >
+            <Ionicons name="settings-outline" size={21} color="#FFFFFF" />
+          </Pressable>
+        </View>
+
+        <View style={[styles.heroRow, { marginTop: spacing.md }]}>
+          <View>
+            <Pressable
+              onPress={() => {
+                if (candidate.photoUrl) setPhotoPreviewOpen(true);
+              }}
+              disabled={!candidate.photoUrl}
+              accessibilityLabel={candidate.photoUrl ? 'View profile photo' : undefined}
+              accessibilityRole={candidate.photoUrl ? 'button' : undefined}
+            >
+              <Avatar name={candidate.name} size={60} tone="lightBlue" imageUri={candidate.photoUrl} />
+            </Pressable>
+            <Pressable
+              onPress={pickAndUploadPhoto}
+              disabled={photoBusy}
+              style={[styles.cameraBadge, { backgroundColor: colors.primaryButtonBg }]}
+              accessibilityLabel="Edit profile photo"
+            >
+              {photoBusy ? (
+                <ActivityIndicator size="small" color={colors.primaryButtonText} />
+              ) : (
+                <Ionicons name="camera-outline" size={14} color={colors.primaryButtonText} />
+              )}
+            </Pressable>
+          </View>
+
+          <View style={{ flex: 1, marginLeft: spacing.md }}>
+            <Text style={[typography.heading, { color: '#FFFFFF', fontSize: 18 }]} numberOfLines={1}>
+              {candidate.name}
+            </Text>
+            <Text style={[typography.caption, { color: '#CBD5E1', marginTop: 2 }]} numberOfLines={1}>
+              {candidate.headline || candidate.email}
+            </Text>
+            {candidate.photoUrl ? (
+              <Pressable onPress={removePhoto} style={{ marginTop: 4, alignSelf: 'flex-start' }}>
+                <Text style={{ color: '#FCA5A5', fontFamily: fontFamily.semibold, fontSize: 12 }}>
+                  Remove photo
+                </Text>
+              </Pressable>
+            ) : null}
+          </View>
+        </View>
+      </View>
+
+      <View style={{ paddingHorizontal: spacing.lg, paddingTop: spacing.md, gap: spacing.sm }}>
+        {toastMsg ? (
+          <View
+            style={{
+              backgroundColor: colors.successBg,
+              borderRadius: radius.sm,
+              paddingHorizontal: spacing.md,
+              paddingVertical: spacing.sm,
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: spacing.xs,
+            }}
+          >
+            <Ionicons name="checkmark-circle" size={16} color={colors.successText} />
+            <Text style={[typography.caption, { color: colors.successText, fontFamily: fontFamily.semibold }]}>
+              {toastMsg}
+            </Text>
+          </View>
+        ) : null}
+        {/* 1. Upload Resume & Auto Extraction */}
+        <CollapsibleSection
+          title="Upload Resume"
+          subtitle={
+            candidate.resume?.fileName
+              ? `${candidate.resume.fileName} (${formatBytes(candidate.resume.fileSize)})`
+              : 'PDF format only • Max 5 MB'
+          }
+          icon="document-attach-outline"
+          complete={completion.hasResume}
+          defaultOpen
+        >
+          {resumeBusy ? (
+            <View style={{ paddingVertical: spacing.md, gap: spacing.xs }}>
+              <Text style={[typography.caption, { color: colors.textPrimary }]}>
+                Uploading & analyzing PDF resume...
+              </Text>
+              <View style={[styles.progressTrack, { backgroundColor: colors.surfaceAlt, borderRadius: radius.pill }]}>
+                <View
+                  style={[
+                    styles.progressFill,
+                    { width: `${uploadPct}%`, backgroundColor: colors.primary, borderRadius: radius.pill },
+                  ]}
+                />
+              </View>
+            </View>
+          ) : candidate.resume?.fileName ? (
+            <View style={{ gap: spacing.md }}>
+              <View
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  backgroundColor: colors.surfaceAlt,
+                  borderRadius: radius.sm,
+                  padding: spacing.md,
+                  borderWidth: 1,
+                  borderColor: colors.border,
+                  gap: spacing.sm,
+                }}
+              >
+                <View
+                  style={{
+                    width: 40,
+                    height: 40,
+                    borderRadius: radius.sm,
+                    backgroundColor: colors.chipBg,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                >
+                  <Ionicons name="document-text" size={22} color={colors.link} />
+                </View>
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Text style={[typography.body, { color: colors.textPrimary, fontFamily: fontFamily.semibold }]} numberOfLines={1}>
+                    {candidate.resume.fileName}
+                  </Text>
+                  <Text style={[typography.caption, { color: colors.textSecondary, marginTop: 2 }]} numberOfLines={1}>
+                    PDF • {formatBytes(candidate.resume.fileSize)} •{' '}
+                    {candidate.resume.uploadedAt
+                      ? new Date(candidate.resume.uploadedAt).toLocaleDateString()
+                      : 'Uploaded'}
+                  </Text>
+                </View>
+              </View>
+              <View style={{ gap: spacing.sm }}>
+                <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Button title="View Resume" variant="primary" icon="eye-outline" compact onPress={() => setPdfViewerOpen(true)} />
+                  </View>
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Button title="Download PDF" variant="outline" icon="download-outline" compact onPress={() => previewOrDownloadResume('download')} />
+                  </View>
+                </View>
+                <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Button title="Replace Resume" variant="outline" icon="create-outline" compact onPress={pickAndUploadResume} />
+                  </View>
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Button title="Delete Resume" variant="danger" icon="trash-outline" compact onPress={removeResume} />
+                  </View>
+                </View>
+              </View>
+            </View>
+          ) : (
+            <View
+              style={{
+                alignItems: 'center',
+                backgroundColor: colors.surfaceAlt,
+                borderRadius: radius.md,
+                borderWidth: 1,
+                borderColor: colors.border,
+                padding: spacing.lg,
+                gap: spacing.sm,
+              }}
+            >
+              <View
+                style={{
+                  width: 48,
+                  height: 48,
+                  borderRadius: 24,
+                  backgroundColor: colors.chipBg,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <Ionicons name="cloud-upload-outline" size={24} color={colors.link} />
+              </View>
+              <Text style={[typography.heading, { color: colors.textPrimary, textAlign: 'center' }]}>
+                Upload your PDF resume
+              </Text>
+              <Text style={[typography.caption, { color: colors.textSecondary, textAlign: 'center', lineHeight: 18 }]}>
+                PDF format only • Max 5 MB. Preview in-app, auto-extract profile details & generate an AI summary.
+              </Text>
+              <View style={{ width: '100%', marginTop: spacing.xs }}>
+                <Button title="Upload Resume" icon="cloud-upload-outline" onPress={pickAndUploadResume} />
+              </View>
+            </View>
+          )}
+        </CollapsibleSection>
+
+        {/* 2. Personal Information */}
+        <CollapsibleSection
+          title="Personal Information"
+          subtitle={gender && dob ? `${gender} • DOB: ${dob}` : 'Name, contact, headline, summary, gender & DOB'}
+          icon="person-outline"
+          complete={Boolean(name && phone && gender && dob)}
+          onEdit={() => setEditingSection('personal')}
+          defaultOpen
+        >
+          {editingSection === 'personal' ? (
+            <>
+              <Field label="Full Name *" value={name} onChangeText={setName} />
+              <Field label="Email Address" value={candidate.email} editable={false} style={{ opacity: 0.7 }} />
+              <Field label="Mobile Number *" value={phone} onChangeText={setPhone} keyboardType="phone-pad" />
+              <Field label="Professional Headline" value={headline} onChangeText={setHeadline} placeholder="e.g. React Native Developer" />
+              <SearchableSelect
+                label="Gender"
+                value={gender}
+                options={GENDER_OPTIONS}
+                onSelect={setGender}
+                placeholder="Select gender"
+              />
+              <DatePickerField label="Date of Birth" value={dob} onChange={setDob} />
+              <Field
+                label="Profile Summary"
+                value={summary}
+                onChangeText={setSummary}
+                multiline
+                maxLength={1000}
+                placeholder="Brief overview of your career goals..."
+              />
+              {completion.hasResume ? (
+                <Button
+                  title="Suggest Profile Summary"
+                  variant="outline"
+                  icon="sparkles-outline"
+                  onPress={() => setAiSummaryOpen(true)}
+                />
+              ) : null}
+              <Field label="Languages" value={languages} onChangeText={setLanguages} placeholder="e.g. English, Tamil, Hindi" />
+              <Field label="LinkedIn URL" value={linkedinUrl} onChangeText={setLinkedinUrl} autoCapitalize="none" placeholder="https://linkedin.com/in/..." />
+              <Field label="GitHub URL" value={githubUrl} onChangeText={setGithubUrl} autoCapitalize="none" placeholder="https://github.com/..." />
+              <Field label="Portfolio / Website URL" value={portfolioUrl} onChangeText={setPortfolioUrl} autoCapitalize="none" placeholder="https://..." />
+              <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+                <View style={{ flex: 1 }}>
+                  <Button title="Cancel" variant="outline" onPress={cancelSectionEdit} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Button title="Save" onPress={() => persistChanges()} loading={saving} />
+                </View>
+              </View>
+            </>
+          ) : (
+            <View style={{ gap: spacing.xs }}>
+              <ReadRow label="Full Name" value={name} />
+              <ReadRow label="Email" value={candidate.email} />
+              <ReadRow label="Mobile" value={phone} />
+              <ReadRow label="Headline" value={headline || 'Not added'} />
+              <ReadRow label="Gender" value={gender || 'Not added'} />
+              <ReadRow label="Date of Birth" value={dob || 'Not added'} />
+              <ReadRow label="Summary" value={summary || 'Not added'} />
+              {completion.hasResume ? (
+                <View style={{ marginTop: spacing.xs }}>
+                  <Button
+                    title="Suggest Profile Summary"
+                    variant="outline"
+                    icon="sparkles-outline"
+                    onPress={() => setAiSummaryOpen(true)}
+                  />
+                </View>
+              ) : null}
+              <ReadRow label="Languages" value={languages || 'Not added'} />
+              <ReadRow label="Links" value={[linkedinUrl, githubUrl, portfolioUrl].filter(Boolean).join(' • ') || 'Not added'} />
+            </View>
+          )}
+        </CollapsibleSection>
+
+        {/* 3. Skills */}
+        <CollapsibleSection
+          title="Skills"
+          subtitle={`${skills.length} skill(s) added`}
+          icon="sparkles-outline"
+          complete={skills.length > 0}
+          onEdit={() => setEditingSection('skills')}
+        >
+          {editingSection === 'skills' ? (
+            <>
+              <View style={{ flexDirection: 'row', gap: spacing.sm, marginBottom: spacing.md }}>
+                <TextInput
+                  value={skillInput}
+                  onChangeText={setSkillInput}
+                  onSubmitEditing={() => addSkill(skillInput)}
+                  placeholder="Search or add a skill (e.g. React)"
+                  placeholderTextColor={colors.textSecondary}
+                  style={[
+                    typography.body,
+                    {
+                      flex: 1,
+                      backgroundColor: colors.background,
+                      borderWidth: 1,
+                      borderColor: colors.border,
+                      borderRadius: radius.sm,
+                      paddingHorizontal: spacing.md,
+                      color: colors.textPrimary,
+                      minHeight: 46,
+                    },
+                  ]}
+                />
+                <Pressable
+                  onPress={() => addSkill(skillInput)}
+                  style={{
+                    backgroundColor: colors.primary,
+                    borderRadius: radius.sm,
+                    paddingHorizontal: spacing.md,
+                    justifyContent: 'center',
+                    minHeight: 46,
+                  }}
+                >
+                  <Text style={{ color: colors.primaryText, fontFamily: fontFamily.bold }}>Add</Text>
+                </Pressable>
+              </View>
+
+              {skills.length > 0 ? (
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs + 2, marginBottom: spacing.md }}>
+                  {skills.map((s) => (
+                    <Pressable
+                      key={s.skillName}
+                      onPress={() => removeSkill(s.skillName)}
+                      style={{
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        backgroundColor: colors.chipBg,
+                        borderRadius: radius.pill,
+                        paddingHorizontal: spacing.md,
+                        paddingVertical: spacing.xs + 2,
+                      }}
+                    >
+                      <Text style={{ color: colors.chipText, fontFamily: fontFamily.semibold, fontSize: 12 }}>
+                        {s.skillName}
+                      </Text>
+                      <Ionicons name="close" size={14} color={colors.chipText} style={{ marginLeft: 4 }} />
+                    </Pressable>
+                  ))}
+                </View>
+              ) : null}
+
+              {filteredSuggestions.length > 0 ? (
+                <View style={{ marginBottom: spacing.md }}>
+                  <Text style={[typography.caption, { color: colors.textSecondary, marginBottom: 6 }]}>
+                    Suggested skills (tap to add):
+                  </Text>
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                    {filteredSuggestions.slice(0, 8).map((s) => (
+                      <Pressable
+                        key={s}
+                        onPress={() => addSkill(s)}
+                        style={{
+                          borderWidth: 1,
+                          borderColor: colors.border,
+                          borderRadius: radius.pill,
+                          paddingHorizontal: 10,
+                          paddingVertical: 5,
+                        }}
+                      >
+                        <Text style={{ color: colors.textSecondary, fontSize: 12, fontFamily: fontFamily.medium }}>
+                          + {s}
+                        </Text>
+                      </Pressable>
+                    ))}
+                  </View>
+                </View>
+              ) : null}
+
+              <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+                <View style={{ flex: 1 }}>
+                  <Button title="Cancel" variant="outline" onPress={cancelSectionEdit} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Button title="Save" onPress={() => persistChanges()} loading={saving} />
+                </View>
+              </View>
+            </>
+          ) : skills.length > 0 ? (
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
+              {skills.map((s) => (
+                <Chip key={s.skillName} text={s.skillName} />
+              ))}
+            </View>
+          ) : (
+            <Text style={[typography.caption, { color: colors.textSecondary }]}>
+              No skills added yet. Tap the pencil icon to add skills.
+            </Text>
+          )}
+        </CollapsibleSection>
+
+        {/* 4. Work Experience */}
+        <CollapsibleSection
+          title="Work Experience"
+          subtitle={
+            isFresher && experiences.length === 0
+              ? 'Fresher (Entry-level candidate)'
+              : experiences.length > 0
+                ? `${experiences[0].jobTitle} at ${experiences[0].companyName}`
+                : 'Current company, designation & history'
+          }
+          icon="briefcase-outline"
+          complete={Boolean(completion.items.find((i) => i.key === 'experience')?.completed)}
+        >
+          <View
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              backgroundColor: colors.surfaceAlt,
+              borderRadius: radius.sm,
+              paddingHorizontal: spacing.md,
+              paddingVertical: spacing.sm,
+              marginBottom: spacing.sm,
+            }}
+          >
+            <View style={{ flex: 1, paddingRight: spacing.sm }}>
+              <Text style={[typography.body, { color: colors.textPrimary, fontFamily: fontFamily.semibold }]}>
+                I am a Fresher
+              </Text>
+              <Text style={[typography.caption, { color: colors.textSecondary }]}>
+                No prior full-time experience — grants full Work Experience strength
+              </Text>
+            </View>
+            <Switch
+              value={isFresher}
+              onValueChange={(v) => {
+                setIsFresher(v);
+                persistChanges({ experience: v ? 'Fresher' : experiences.length > 0 ? `${experiences.length} role${experiences.length > 1 ? 's' : ''}` : '' });
+              }}
+              trackColor={{ false: colors.border, true: colors.primary }}
+              thumbColor="#FFFFFF"
+            />
+          </View>
+          {experiences.map((exp, idx) => (
+            <View
+              key={`${exp.companyName}-${idx}`}
+              style={{
+                backgroundColor: colors.background,
+                borderRadius: radius.sm,
+                padding: spacing.md,
+                marginBottom: spacing.sm,
+                borderWidth: 1,
+                borderColor: colors.border,
+              }}
+            >
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                <View style={{ flex: 1, paddingRight: spacing.sm }}>
+                  <Text style={[typography.heading, { color: colors.textPrimary, fontSize: 15 }]}>
+                    {exp.jobTitle}
+                  </Text>
+                  <Text style={[typography.caption, { color: colors.link, fontFamily: fontFamily.semibold, marginTop: 2 }]}>
+                    {exp.companyName}{exp.department ? ` • ${exp.department}` : ''}
+                  </Text>
+                  <Text style={[typography.caption, { color: colors.textSecondary, marginTop: 2 }]}>
+                    {exp.startDate} – {exp.currentlyWorking ? 'Present' : exp.endDate || ''}
+                  </Text>
+                  {exp.jobDescription ? (
+                    <Text
+                      style={[typography.caption, { color: colors.textSecondary, marginTop: 6, lineHeight: 18 }]}
+                      numberOfLines={3}
+                    >
+                      {exp.jobDescription}
+                    </Text>
+                  ) : null}
+                </View>
+                <View style={{ flexDirection: 'row', gap: 6 }}>
+                  <Pressable
+                    onPress={() => {
+                      setEditingExpIdx(idx);
+                      setExpModalOpen(true);
+                    }}
+                    hitSlop={8}
+                    style={{ padding: 6 }}
+                    accessibilityLabel="Edit experience"
+                  >
+                    <Ionicons name="create-outline" size={19} color={colors.link} />
+                  </Pressable>
+                  <Pressable
+                    onPress={() => {
+                      const next = experiences.filter((_, i) => i !== idx);
+                      setExperiences(next);
+                      persistChanges({
+                        experiences: next,
+                        experience: isFresher
+                          ? 'Fresher'
+                          : next.length > 0
+                            ? `${next.length} role${next.length > 1 ? 's' : ''}`
+                            : '',
+                      });
+                    }}
+                    hitSlop={8}
+                    style={{ padding: 6 }}
+                    accessibilityLabel="Delete experience"
+                  >
+                    <Ionicons name="trash-outline" size={19} color={colors.danger} />
+                  </Pressable>
+                </View>
+              </View>
+            </View>
+          ))}
+          <Button
+            title="Add Work Experience"
+            variant="outline"
+            icon="add-circle-outline"
+            onPress={() => {
+              setEditingExpIdx(null);
+              setExpModalOpen(true);
+            }}
+          />
+        </CollapsibleSection>
+
+        {/* 5. Education */}
+        <CollapsibleSection
+          title="Education"
+          subtitle={`${educations.length} education record(s)`}
+          icon="school-outline"
+          complete={educations.length > 0}
+        >
+          {educations.map((edu, idx) => (
+            <View
+              key={`${edu.institutionName}-${idx}`}
+              style={{
+                backgroundColor: colors.background,
+                borderRadius: radius.sm,
+                padding: spacing.md,
+                marginBottom: spacing.sm,
+                borderWidth: 1,
+                borderColor: colors.border,
+              }}
+            >
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                <View style={{ flex: 1 }}>
+                  <Text style={[typography.heading, { color: colors.textPrimary, fontSize: 15 }]}>
+                    {edu.degree} {edu.specialization ? `(${edu.specialization})` : ''}
+                  </Text>
+                  <Text style={[typography.caption, { color: colors.link, fontFamily: fontFamily.semibold }]}>
+                    {edu.institutionName}
+                  </Text>
+                  <Text style={[typography.caption, { color: colors.textSecondary, marginTop: 2 }]}>
+                    {edu.educationLevel} • Class of {edu.yearOfPassing}
+                    {edu.gradeValue ? ` • ${edu.gradeValue} ${edu.gradingType}` : ''}
+                  </Text>
+                </View>
+                <View style={{ flexDirection: 'row', gap: 6 }}>
+                  <Pressable
+                    onPress={() => {
+                      setEditingEduIdx(idx);
+                      setEduModalOpen(true);
+                    }}
+                    hitSlop={8}
+                    style={{ padding: 6 }}
+                    accessibilityLabel="Edit education"
+                  >
+                    <Ionicons name="create-outline" size={19} color={colors.link} />
+                  </Pressable>
+                  <Pressable
+                    onPress={() => {
+                      const next = educations.filter((_, i) => i !== idx);
+                      setEducations(next);
+                      persistChanges({ educations: next });
+                    }}
+                    hitSlop={8}
+                    style={{ padding: 6 }}
+                    accessibilityLabel="Delete education"
+                  >
+                    <Ionicons name="trash-outline" size={19} color={colors.danger} />
+                  </Pressable>
+                </View>
+              </View>
+            </View>
+          ))}
+          <Button
+            title="Add Education"
+            variant="outline"
+            icon="add-circle-outline"
+            onPress={() => {
+              setEditingEduIdx(null);
+              setEduModalOpen(true);
+            }}
+          />
+        </CollapsibleSection>
+
+        {/* 6. Location Details */}
+        <CollapsibleSection
+          title="Location Details"
+          subtitle={[city, stateName, country].filter(Boolean).join(', ') || 'Country, state, city & address'}
+          icon="location-outline"
+          complete={Boolean(country && stateName && city)}
+          onEdit={() => setEditingSection('location')}
+        >
+          {editingSection === 'location' ? (
+            <>
+              <SearchableSelect
+                label="Country"
+                value={country}
+                options={countryOptions}
+                allowCustom
+                onSelect={(val) => {
+                  setCountry(val);
+                  setStateName('');
+                  setCity('');
+                  setLocality('');
+                }}
+              />
+              <SearchableSelect
+                label="State"
+                value={stateName}
+                options={stateOptions}
+                allowCustom
+                placeholder="Select or type state"
+                onSelect={(val) => {
+                  setStateName(val);
+                  setCity('');
+                  setLocality('');
+                }}
+              />
+              <SearchableSelect
+                label="City"
+                value={city}
+                options={cityOptions}
+                allowCustom
+                placeholder="Select or type city"
+                onSelect={setCity}
+              />
+              <Field label="Locality / Area" value={locality} onChangeText={setLocality} placeholder="e.g. T. Nagar" />
+              <Field label="Full Address" value={fullAddress} onChangeText={setFullAddress} multiline placeholder="Street, apartment, landmark" />
+              <Field label="Postal Code / PIN Code" value={postalCode} onChangeText={setPostalCode} placeholder="e.g. 600001" />
+              <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+                <View style={{ flex: 1 }}>
+                  <Button title="Cancel" variant="outline" onPress={cancelSectionEdit} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Button title="Save" onPress={() => persistChanges()} loading={saving} />
+                </View>
+              </View>
+            </>
+          ) : (
+            <View style={{ gap: spacing.xs }}>
+              <ReadRow label="Country" value={country || 'Not added'} />
+              <ReadRow label="State" value={stateName || 'Not added'} />
+              <ReadRow label="City" value={city || 'Not added'} />
+              <ReadRow label="Locality" value={locality || 'Not added'} />
+              <ReadRow label="Address" value={fullAddress || 'Not added'} />
+              <ReadRow label="Postal Code" value={postalCode || 'Not added'} />
+            </View>
+          )}
+        </CollapsibleSection>
+
+        {/* 7. Salary & Job Preferences */}
+        <CollapsibleSection
+          title="Salary & Job Preferences"
+          subtitle={
+            expectedSalary
+              ? `Expected: ${expectedSalaryCurrency} ${expectedSalary} (${expectedSalaryPeriod})`
+              : 'Salary, notice period, roles & locations'
+          }
+          icon="options-outline"
+          complete={Boolean(expectedSalary && noticePeriod)}
+          onEdit={() => setEditingSection('preferences')}
+        >
+          {editingSection === 'preferences' ? (
+            <>
+              <Text style={[typography.heading, { color: colors.textPrimary, fontSize: 15, marginBottom: spacing.xs }]}>
+                Current Salary
+              </Text>
+              <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+                <View style={{ flex: 0.9 }}>
+                  <SearchableSelect label="Currency" value={currentSalaryCurrency} options={CURRENCIES} onSelect={setCurrentSalaryCurrency} />
+                </View>
+                <View style={{ flex: 1.3 }}>
+                  <Field label="Amount" value={currentSalary} onChangeText={setCurrentSalary} keyboardType="numeric" placeholder="e.g. 600000" />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <SearchableSelect label="Period" value={currentSalaryPeriod} options={SALARY_PERIODS} onSelect={setCurrentSalaryPeriod} />
+                </View>
+              </View>
+
+              <Text style={[typography.heading, { color: colors.textPrimary, fontSize: 15, marginBottom: spacing.xs }]}>
+                Expected Salary *
+              </Text>
+              <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+                <View style={{ flex: 0.9 }}>
+                  <SearchableSelect label="Currency" value={expectedSalaryCurrency} options={CURRENCIES} onSelect={setExpectedSalaryCurrency} />
+                </View>
+                <View style={{ flex: 1.3 }}>
+                  <Field label="Amount *" value={expectedSalary} onChangeText={setExpectedSalary} keyboardType="numeric" placeholder="e.g. 900000" />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <SearchableSelect label="Period" value={expectedSalaryPeriod} options={SALARY_PERIODS} onSelect={setExpectedSalaryPeriod} />
+                </View>
+              </View>
+
+              <SearchableSelect
+                label="Notice Period *"
+                value={noticePeriod}
+                options={NOTICE_PERIODS}
+                onSelect={setNoticePeriod}
+                placeholder="Select notice period"
+              />
+
+              <Text style={[typography.caption, { color: colors.textSecondary, fontFamily: fontFamily.semibold, marginBottom: 6 }]}>
+                Preferred Work Locations
+              </Text>
+              <TextInput
+                value={prefLocInput}
+                onChangeText={setPrefLocInput}
+                onSubmitEditing={() => {
+                  if (prefLocInput.trim() && !prefLocations.includes(prefLocInput.trim())) {
+                    setPrefLocations([...prefLocations, prefLocInput.trim()]);
+                  }
+                  setPrefLocInput('');
+                }}
+                placeholder="Add custom location & press enter"
+                placeholderTextColor={colors.textSecondary}
+                style={[
+                  typography.caption,
+                  {
+                    backgroundColor: colors.background,
+                    borderWidth: 1,
+                    borderColor: colors.border,
+                    borderRadius: radius.sm,
+                    paddingHorizontal: spacing.md,
+                    color: colors.textPrimary,
+                    minHeight: 42,
+                    marginBottom: spacing.sm,
+                  },
+                ]}
+              />
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: spacing.md }}>
+                {Array.from(new Set([...PREFERRED_LOCATIONS, ...prefLocations])).map((loc) => {
+                  const active = prefLocations.includes(loc);
+                  return (
+                    <Pressable
+                      key={loc}
+                      onPress={() => togglePrefItem(prefLocations, setPrefLocations, loc)}
+                      style={{
+                        backgroundColor: active ? colors.primary : colors.chipBg,
+                        borderRadius: radius.pill,
+                        paddingHorizontal: 12,
+                        paddingVertical: 6,
+                      }}
+                    >
+                      <Text style={{ color: active ? colors.primaryText : colors.chipText, fontSize: 12, fontFamily: fontFamily.semibold }}>
+                        {loc}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+
+              <Text style={[typography.caption, { color: colors.textSecondary, fontFamily: fontFamily.semibold, marginBottom: 6 }]}>
+                Preferred Departments
+              </Text>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: spacing.md }}>
+                {PREFERRED_DEPARTMENTS.map((dept) => {
+                  const active = prefDepartments.includes(dept);
+                  return (
+                    <Pressable
+                      key={dept}
+                      onPress={() => togglePrefItem(prefDepartments, setPrefDepartments, dept)}
+                      style={{
+                        backgroundColor: active ? colors.primary : colors.chipBg,
+                        borderRadius: radius.pill,
+                        paddingHorizontal: 12,
+                        paddingVertical: 6,
+                      }}
+                    >
+                      <Text style={{ color: active ? colors.primaryText : colors.chipText, fontSize: 12, fontFamily: fontFamily.semibold }}>
+                        {dept}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+
+              <Field label="Preferred Job Roles" value={preferredRoles} onChangeText={setPreferredRoles} placeholder="e.g. Full Stack Engineer" />
+              <SearchableSelect label="Preferred Employment Type" value={employmentType} options={EMPLOYMENT_TYPES} onSelect={setEmploymentType} />
+              <SearchableSelect label="Preferred Work Mode" value={preferredWorkMode} options={WORK_MODES} onSelect={setPreferredWorkMode} />
+              <Field label="Preferred Industry" value={preferredIndustries} onChangeText={setPreferredIndustries} placeholder="e.g. Software / FinTech" />
+
+              <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+                <View style={{ flex: 1 }}>
+                  <Button title="Cancel" variant="outline" onPress={cancelSectionEdit} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Button title="Save" onPress={() => persistChanges()} loading={saving} />
+                </View>
+              </View>
+            </>
+          ) : (
+            <View style={{ gap: spacing.xs }}>
+              <ReadRow label="Current Salary" value={currentSalary ? `${currentSalaryCurrency} ${currentSalary} (${currentSalaryPeriod})` : 'Not added'} />
+              <ReadRow label="Expected Salary" value={expectedSalary ? `${expectedSalaryCurrency} ${expectedSalary} (${expectedSalaryPeriod})` : 'Not added'} />
+              <ReadRow label="Notice Period" value={noticePeriod || 'Not added'} />
+              <ReadRow label="Preferred Roles" value={preferredRoles || 'Not added'} />
+              <ReadRow label="Locations" value={prefLocations.length ? prefLocations.join(', ') : 'Not added'} />
+              <ReadRow label="Work Mode" value={preferredWorkMode || 'Not added'} />
+            </View>
+          )}
+        </CollapsibleSection>
+
+        {/* Settings Shortcut Card */}
+        <Pressable
+          onPress={() => router.push('/settings')}
+          style={[
+            shadows.card,
+            {
+              backgroundColor: colors.surface,
+              borderRadius: radius.md,
+              borderWidth: 1,
+              borderColor: colors.border,
+              padding: spacing.lg,
+              flexDirection: 'row',
+              alignItems: 'center',
+            },
+          ]}
+        >
+          <View style={[styles.toolIcon, { backgroundColor: colors.chipBg, borderRadius: radius.sm }]}>
+            <Ionicons name="settings-outline" size={20} color={colors.link} />
+          </View>
+          <View style={{ flex: 1, marginLeft: spacing.md }}>
+            <Text style={[typography.heading, { color: colors.textPrimary }]}>Settings & Privacy</Text>
+            <Text style={[typography.caption, { color: colors.textSecondary }]}>
+              Password, notifications, theme, security & support
+            </Text>
+          </View>
+          <Ionicons name="chevron-forward" size={20} color={colors.textSecondary} />
+        </Pressable>
+
+        {/* Profile Visibility */}
+        <Button
+          title="Log out"
+          variant="danger"
+          icon="log-out-outline"
+          onPress={() =>
+            Alert.alert('Log out?', '', [
+              { text: 'Cancel', style: 'cancel' },
+              { text: 'Log out', style: 'destructive', onPress: logout },
+            ])
+          }
+        />
+      </View>
+
+      <ResumeReviewModal
+        visible={reviewOpen}
+        extraction={extraction}
+        existingName={name}
+        existingPhone={phone}
+        existingLinkedin={linkedinUrl}
+        existingGithub={githubUrl}
+        existingPortfolio={portfolioUrl}
+        onClose={() => setReviewOpen(false)}
+        onApply={applyExtracted}
+      />
+
+      <PdfViewerModal
+        visible={pdfViewerOpen}
+        onClose={() => setPdfViewerOpen(false)}
+      />
+
+      <Modal
+        visible={photoPreviewOpen && Boolean(candidate.photoUrl)}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setPhotoPreviewOpen(false)}
+      >
+        <Pressable
+          onPress={() => setPhotoPreviewOpen(false)}
+          style={{
+            flex: 1,
+            backgroundColor: 'rgba(0,0,0,0.88)',
+            justifyContent: 'center',
+            alignItems: 'center',
+            padding: 20,
+          }}
+        >
+          <Pressable
+            onPress={() => setPhotoPreviewOpen(false)}
+            accessibilityLabel="Close"
+            accessibilityRole="button"
+            hitSlop={10}
+            style={{
+              position: 'absolute',
+              top: insets.top + 14,
+              right: 18,
+              width: 40,
+              height: 40,
+              borderRadius: 20,
+              backgroundColor: 'rgba(255,255,255,0.16)',
+              alignItems: 'center',
+              justifyContent: 'center',
+              zIndex: 10,
+            }}
+          >
+            <Ionicons name="close" size={24} color="#FFFFFF" />
+          </Pressable>
+          {candidate.photoUrl ? (
+            <Pressable
+              onPress={(e) => e.stopPropagation()}
+              style={{ width: '100%', height: '75%', alignItems: 'center', justifyContent: 'center' }}
+            >
+              <Image
+                source={{ uri: candidate.photoUrl }}
+                style={{ width: '100%', height: '100%' }}
+                resizeMode="contain"
+              />
+            </Pressable>
+          ) : null}
+        </Pressable>
+      </Modal>
+
+      <AiSummaryModal
+        visible={aiSummaryOpen}
+        existingSummary={summary}
+        onClose={() => setAiSummaryOpen(false)}
+        onAccept={async (approvedSummary) => {
+          setSummary(approvedSummary);
+          await persistChanges({ summary: approvedSummary });
+        }}
+      />
+
+      <ExperienceModal
+        visible={expModalOpen}
+        initial={editingExpIdx !== null ? experiences[editingExpIdx] : null}
+        onClose={() => setExpModalOpen(false)}
+        onSave={(exp) => {
+          const next =
+            editingExpIdx !== null
+              ? experiences.map((x, i) => (i === editingExpIdx ? exp : x))
+              : [exp, ...experiences];
+          setExperiences(next);
+          persistChanges({ experiences: next });
+        }}
+      />
+
+      <EducationModal
+        visible={eduModalOpen}
+        initial={editingEduIdx !== null ? educations[editingEduIdx] : null}
+        onClose={() => setEduModalOpen(false)}
+        onSave={(edu) => {
+          const next = (
+            editingEduIdx !== null
+              ? educations.map((x, i) => (i === editingEduIdx ? edu : x))
+              : [edu, ...educations]
+          ).sort((a, b) => b.yearOfPassing - a.yearOfPassing);
+          setEducations(next);
+          persistChanges({ educations: next });
+        }}
+      />
+    </ScrollView>
+  );
+}
+
+function ReadRow({ label, value }: { label: string; value: string }) {
+  const { colors, typography, fontFamily, spacing } = useTheme();
+  return (
+    <View style={{ flexDirection: 'row', paddingVertical: spacing.xs }}>
+      <Text style={[typography.caption, { width: 112, color: colors.textSecondary }]}>{label}</Text>
+      <Text
+        style={[typography.body, { flex: 1, color: colors.textPrimary, fontFamily: fontFamily.medium, fontSize: 14 }]}
+        numberOfLines={3}
+      >
+        {value}
+      </Text>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  headerTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  menuBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: 'rgba(255,255,255,0.14)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  heroRow: { flexDirection: 'row', alignItems: 'center' },
+  cameraBadge: {
+    position: 'absolute',
+    right: -2,
+    bottom: -2,
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 2,
+    borderColor: '#FFFFFF',
+  },
+  progressHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  progressTrack: {
+    height: 5,
+    backgroundColor: 'rgba(255,255,255,0.18)',
+    overflow: 'hidden',
+  },
+  progressFill: { height: '100%' },
+  visRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  grid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+  },
+  gridItem: {
+    width: '48.5%',
+    minHeight: 96,
+    justifyContent: 'space-between',
+  },
+  toolIcon: {
+    width: 36,
+    height: 36,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+});
+
+export default function Profile() {
+  return (
+    <ScreenBackground>
+      <AuthGate>
+        <ProfileForm />
+      </AuthGate>
+    </ScreenBackground>
+  );
+}

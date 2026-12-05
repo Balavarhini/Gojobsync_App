@@ -1,0 +1,53 @@
+{
+  "expo": {
+    "name": "GoJobSync",
+    "slug": "thejobsync-jobseeker",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "scheme": "thejobsync",
+    "userInterfaceStyle": "automatic",
+    "icon": "./assets/icon.png",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.thejobsync.jobseeker",
+      "icon": "./assets/icon.png",
+      "infoPlist": {
+        "NSFaceIDUsageDescription": "Use Face ID to securely sign in to your GoJobSync account."
+      }
+    },
+    "android": {
+      "package": "com.thejobsync.jobseeker",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#FFFFFF"
+      }
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      "expo-font",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash.png",
+          "backgroundColor": "#ECFEFF",
+          "resizeMode": "contain"
+        }
+      ]
+    ],
+    "experiments": {
+      "typedRoutes": false
+    },
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "82f10dd5-0564-48d4-a68a-826e1f7282d4"
+      }
+    },
+    "owner": "thejobsyncit"
+  }
+}

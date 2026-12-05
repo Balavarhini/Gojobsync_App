@@ -1,0 +1,320 @@
+import { Ionicons } from '@expo/vector-icons';
+import { useEffect, useState } from 'react';
+import { ActivityIndicator, Alert, Linking, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import {
+  Avatar,
+  Badge,
+  Button,
+  Chip,
+  ErrorBox,
+  GradientHeader,
+  ScreenBackground,
+  SectionHeader,
+} from '../../components/ui';
+import { api, ApiError, Job } from '../../lib/api';
+import { useAuth } from '../../lib/auth';
+import { useTheme } from '../../lib/theme';
+
+export default function JobDetail() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const { colors, brand, radius, spacing, typography, shadows, fontFamily } = useTheme();
+  const { candidate, savedIds, appliedIds, toggleSave, apply, profileComplete } = useAuth();
+  const [job, setJob] = useState<Job | null>(null);
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const load = () => {
+    setErr('');
+    api<Job>(`/api/mobile/jobs/${id}`).then(setJob).catch((e) => setErr(e.message));
+  };
+  useEffect(load, [id]);
+
+  if (err) return <ErrorBox text={err} onRetry={load} />;
+  if (!job) {
+    return (
+      <View style={[styles.center, { backgroundColor: colors.background }]}>
+        <ActivityIndicator size="large" color={colors.primary} />
+      </View>
+    );
+  }
+
+  const applied = appliedIds.has(job.id);
+  const saved = savedIds.has(job.id);
+  const company = job.company || 'Confidential company';
+
+  const guard = () => {
+    if (!candidate) {
+      router.push('/login');
+      return false;
+    }
+    if (!profileComplete) {
+      Alert.alert(
+        'Complete your profile',
+        'Add location, skills, experience, notice period and expected salary before applying.',
+        [
+          { text: 'Later', style: 'cancel' },
+          { text: 'Open profile', onPress: () => router.push('/profile') },
+        ]
+      );
+      return false;
+    }
+    return true;
+  };
+
+  const doApply = async () => {
+    if (!guard()) return;
+    setBusy(true);
+    try {
+      await apply(job.id);
+      Alert.alert('Applied ✓', 'Your application was sent. Track it in the Applications tab.');
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 409) {
+        Alert.alert('Already applied', 'You have already applied for this job.');
+      } else {
+        Alert.alert('Could not apply', (e as Error).message);
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const doExternal = async () => {
+    if (!job.applyUrl) return;
+    if (candidate && profileComplete && !applied) apply(job.id).catch(() => {}); // track it, like the website does
+    Linking.openURL(job.applyUrl).catch(() => Alert.alert('Could not open the link'));
+  };
+
+  const onSave = async () => {
+    if (!candidate) return router.push('/login');
+    try {
+      await toggleSave(job.id);
+    } catch (e: any) {
+      Alert.alert('Error', e.message);
+    }
+  };
+
+  return (
+    <ScreenBackground>
+      <Stack.Screen options={{ title: company }} />
+
+      <ScrollView style={{ flex: 1, backgroundColor: 'transparent' }} contentContainerStyle={{ paddingBottom: 120 }}>
+        <GradientHeader includeTopInset={false} style={{ paddingTop: spacing.xl }}>
+          <View style={styles.heroRow}>
+            <Avatar name={company} size={56} tone="lightBlue" />
+            <View style={{ flex: 1, marginLeft: spacing.md }}>
+              <Text style={[typography.title, { color: '#FFFFFF' }]}>{job.title}</Text>
+              <Text
+                style={[
+                  typography.body,
+                  { color: brand.lightBlue300, fontFamily: fontFamily.semibold, marginTop: 2 },
+                ]}
+              >
+                {company}
+              </Text>
+            </View>
+          </View>
+          {applied ? (
+            <View style={{ marginTop: spacing.md }}>
+              <Badge label="Applied" tone="success" icon="checkmark-circle" />
+            </View>
+          ) : null}
+        </GradientHeader>
+
+        <View style={{ padding: spacing.lg, gap: spacing.lg }}>
+          <View style={[styles.pillRow, { gap: spacing.sm }]}>
+            <PillStat icon="location-outline" label="Location" value={job.location} />
+            <PillStat icon="cash-outline" label="Salary" value={job.salaryRange} />
+            <PillStat icon="briefcase-outline" label="Experience" value={job.experience} />
+          </View>
+
+          <View
+            style={[
+              shadows.card,
+              {
+                backgroundColor: colors.surface,
+                borderRadius: radius.md,
+                borderWidth: 1,
+                borderColor: colors.border,
+                padding: spacing.lg,
+              },
+            ]}
+          >
+            <SectionHeader title="Job overview" />
+            <Row k="Openings" v={String(job.positions)} />
+            <Row k="Apply by" v={job.deadline} />
+            <Row k="Industry" v={job.industry || ''} />
+          </View>
+
+          {job.skills.length > 0 && (
+            <View
+              style={[
+                shadows.card,
+                {
+                  backgroundColor: colors.surface,
+                  borderRadius: radius.md,
+                  borderWidth: 1,
+                  borderColor: colors.border,
+                  padding: spacing.lg,
+                },
+              ]}
+            >
+              <SectionHeader title="Skills" />
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
+                {job.skills.map((k) => (
+                  <Chip key={k} text={k} />
+                ))}
+              </View>
+            </View>
+          )}
+
+          <View
+            style={[
+              shadows.card,
+              {
+                backgroundColor: colors.surface,
+                borderRadius: radius.md,
+                borderWidth: 1,
+                borderColor: colors.border,
+                padding: spacing.lg,
+              },
+            ]}
+          >
+            <SectionHeader title="About the role" />
+            <Text style={[typography.body, { color: colors.textPrimary }]}>
+              {job.description || 'No description provided.'}
+            </Text>
+          </View>
+        </View>
+      </ScrollView>
+
+      <View
+        style={[
+          styles.stickyBar,
+          shadows.elevated,
+          {
+            backgroundColor: colors.surface,
+            borderTopColor: colors.border,
+            paddingHorizontal: spacing.lg,
+            paddingTop: spacing.md,
+            paddingBottom: Math.max(insets.bottom, spacing.md),
+            gap: spacing.sm,
+          },
+        ]}
+      >
+        <View style={{ flex: 1 }}>
+          <Button
+            title={saved ? 'Saved' : 'Save'}
+            onPress={onSave}
+            variant="lightBlueOutline"
+            icon={saved ? 'bookmark' : 'bookmark-outline'}
+          />
+        </View>
+        <View style={{ flex: 1.6 }}>
+          {applied ? (
+            <Button
+              title="✓ Applied"
+              onPress={() => router.push('/applications')}
+              variant="outline"
+            />
+          ) : job.isExternal ? (
+            <Button title="Apply on site" onPress={doExternal} icon="open-outline" />
+          ) : (
+            <Button title="Apply now" onPress={doApply} loading={busy} icon="paper-plane-outline" />
+          )}
+        </View>
+      </View>
+    </ScreenBackground>
+  );
+}
+
+function PillStat({
+  icon,
+  label,
+  value,
+}: {
+  icon: keyof typeof Ionicons.glyphMap;
+  label: string;
+  value?: string;
+}) {
+  const { colors, radius, spacing, typography, shadows, fontFamily } = useTheme();
+  if (!value) return null;
+  return (
+    <View
+      style={[
+        shadows.card,
+        {
+          flexGrow: 1,
+          minWidth: '45%',
+          backgroundColor: colors.surface,
+          borderRadius: radius.md,
+          borderWidth: 1,
+          borderColor: colors.border,
+          padding: spacing.md,
+          flexDirection: 'row',
+          alignItems: 'center',
+        },
+      ]}
+    >
+      <View
+        style={{
+          width: 34,
+          height: 34,
+          borderRadius: radius.sm,
+          backgroundColor: colors.chipBg,
+          alignItems: 'center',
+          justifyContent: 'center',
+          marginRight: spacing.sm,
+        }}
+      >
+        <Ionicons name={icon} size={17} color={colors.link} />
+      </View>
+      <View style={{ flex: 1 }}>
+        <Text style={{ fontSize: 11, color: colors.textSecondary, fontFamily: fontFamily.medium }}>
+          {label}
+        </Text>
+        <Text
+          style={[typography.caption, { color: colors.textPrimary, fontFamily: fontFamily.bold }]}
+          numberOfLines={1}
+        >
+          {value}
+        </Text>
+      </View>
+    </View>
+  );
+}
+
+function Row({ k, v }: { k: string; v: string }) {
+  const { colors, typography, fontFamily, spacing } = useTheme();
+  if (!v) return null;
+  return (
+    <View style={{ flexDirection: 'row', paddingVertical: spacing.xs + 1 }}>
+      <Text style={[typography.body, { width: 100, color: colors.textSecondary }]}>{k}</Text>
+      <Text
+        style={[
+          typography.body,
+          { flex: 1, color: colors.textPrimary, fontFamily: fontFamily.semibold },
+        ]}
+      >
+        {v}
+      </Text>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  heroRow: { flexDirection: 'row', alignItems: 'center' },
+  pillRow: { flexDirection: 'row', flexWrap: 'wrap' },
+  stickyBar: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    flexDirection: 'row',
+    borderTopWidth: 1,
+  },
+});
