@@ -6,8 +6,9 @@ import {
   Inter_800ExtraBold,
   useFonts,
 } from '@expo-google-fonts/inter';
-import { useEffect } from 'react';
-import { Stack } from 'expo-router';
+import * as Notifications from 'expo-notifications';
+import { useEffect, useRef } from 'react';
+import { Stack, useRouter } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -15,18 +16,45 @@ import { DrawerProvider } from '../components/AppDrawer';
 import { SplashOverlay } from '../components/SplashOverlay';
 import { AuthProvider, useAuth } from '../lib/auth';
 import { I18nProvider, useI18n } from '../lib/i18n';
+import { ensureAndroidChannel, routeFromNotificationData } from '../lib/notifications';
 import { ThemeProvider, useTheme } from '../lib/theme';
 
 SplashScreen.preventAutoHideAsync().catch(() => { });
 
 function RootNavigator() {
+  const router = useRouter();
   const { colors, fontFamily, isDark } = useTheme();
   const { t } = useI18n();
   const { booting, initError, retryInit } = useAuth();
+  const handledNotifIdRef = useRef<string | null>(null);
 
   useEffect(() => {
     SplashScreen.hideAsync().catch(() => { });
-  }, []);
+    ensureAndroidChannel();
+
+    // Cold-start notification tap
+    Notifications.getLastNotificationResponseAsync()
+      .then((res) => {
+        const id = res?.notification?.request?.identifier;
+        if (res && id && handledNotifIdRef.current !== id) {
+          handledNotifIdRef.current = id;
+          const data = res.notification.request.content.data as Record<string, unknown> | undefined;
+          routeFromNotificationData(router, data);
+        }
+      })
+      .catch(() => { });
+
+    // Foreground / background notification tap
+    const sub = Notifications.addNotificationResponseReceivedListener((res) => {
+      const id = res?.notification?.request?.identifier;
+      if (id && handledNotifIdRef.current === id) return;
+      handledNotifIdRef.current = id || null;
+      const data = res.notification.request.content.data as Record<string, unknown> | undefined;
+      routeFromNotificationData(router, data);
+    });
+
+    return () => sub.remove();
+  }, [router]);
 
   return (
     <DrawerProvider>

@@ -29,7 +29,15 @@ export default function JobDetail() {
 
   const load = () => {
     setErr('');
-    api<Job>(`/api/mobile/jobs/${id}`).then(setJob).catch((e) => setErr(e.message));
+    api<Job>(`/api/mobile/jobs/${id}`)
+      .then(setJob)
+      .catch((e) => {
+        if (e instanceof ApiError && e.status === 404) {
+          setErr('This job is no longer available');
+        } else {
+          setErr(e?.message || 'Could not load job details.');
+        }
+      });
   };
   useEffect(load, [id]);
 

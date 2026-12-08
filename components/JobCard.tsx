@@ -42,6 +42,12 @@ export default function JobCard({ job }: { job: Job }) {
   const companyName = job.company || 'Confidential company';
   const avatarTone = (companyName.charCodeAt(0) || 0) % 2 === 0 ? 'navy' : 'lightBlue';
   const postedLabel = postedAgo(job.createdAt);
+  const createdMs = job.createdAt ? new Date(job.createdAt).getTime() : 0;
+  const isNew =
+    Boolean(createdMs) &&
+    !Number.isNaN(createdMs) &&
+    Date.now() - createdMs >= 0 &&
+    Date.now() - createdMs <= 24 * 60 * 60 * 1000;
 
   return (
     <Animated.View style={{ transform: [{ scale }] }}>
@@ -115,9 +121,12 @@ export default function JobCard({ job }: { job: Job }) {
         )}
 
         <View style={[styles.footerRow, { marginTop: spacing.md, paddingTop: spacing.sm, borderTopWidth: 1, borderTopColor: colors.border }]}>
-          <Text style={[typography.caption, { color: colors.textSecondary, fontSize: 12 }]}>
-            {postedLabel}
-          </Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}>
+            <Text style={[typography.caption, { color: colors.textSecondary, fontSize: 12 }]}>
+              {postedLabel}
+            </Text>
+            {isNew ? <Badge label="New" tone="info" /> : null}
+          </View>
           {applied ? (
             <Badge label="Applied" tone="success" icon="checkmark-circle" />
           ) : (

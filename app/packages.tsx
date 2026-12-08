@@ -15,7 +15,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CheckoutModal } from '../components/CheckoutModal';
 import { ScreenBackground } from '../components/ScreenBackground';
-import { API_URL, CandidatePackage } from '../lib/api';
+import { api, API_URL, CandidatePackage } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import {
   CAREER_PACKAGE_CATALOG,
@@ -38,6 +38,17 @@ export default function CareerPackagesScreen() {
   const { candidate, refreshProfile } = useAuth();
   const { colors, radius, spacing, typography, shadows, fontFamily } = useTheme();
   const [livePackages, setLivePackages] = useState<CandidatePackage[]>([]);
+  const [invoices, setInvoices] = useState<Array<{
+    id: string;
+    invoiceNumber: string;
+    planName: string;
+    totalAmount: number;
+    status: string;
+    emailStatus?: string;
+    pdfUrl?: string;
+    paidAt?: string;
+    createdAt: string;
+  }>>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [checkoutPkg, setCheckoutPkg] = useState<ResolvedPackageInfo | null>(null);
@@ -47,11 +58,13 @@ export default function CareerPackagesScreen() {
     if (isRefresh) setRefreshing(true);
     else setLoading(true);
     try {
-      const [pkgs] = await Promise.all([
+      const [pkgs, invRes] = await Promise.all([
         fetchCandidatePackages(),
+        api<{ invoices: any[] }>('/api/mobile/me/invoices').catch(() => ({ invoices: [] })),
         isRefresh ? refreshProfile() : Promise.resolve(),
       ]);
       setLivePackages(pkgs);
+      setInvoices(Array.isArray(invRes?.invoices) ? invRes.invoices : []);
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -381,6 +394,80 @@ export default function CareerPackagesScreen() {
             </View>
           );
         })}
+
+        {/* Purchase History & PDF Invoices */}
+        <View
+          style={[
+            shadows.card,
+            {
+              backgroundColor: colors.card,
+              borderRadius: 16,
+              borderWidth: 1,
+              borderColor: colors.cardBorder,
+              padding: spacing.lg,
+              gap: spacing.sm,
+            },
+          ]}
+        >
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <Ionicons name="receipt-outline" size={18} color={colors.primary} />
+            <Text style={[typography.heading, { color: colors.textPrimary, fontSize: 15 }]}>
+              Purchase History &amp; Invoices
+            </Text>
+          </View>
+          {invoices.length === 0 ? (
+            <Text style={[typography.caption, { color: colors.textSecondary }]}>
+              No completed purchases yet.
+            </Text>
+          ) : (
+            invoices.map((inv) => (
+              <View
+                key={inv.id}
+                style={{
+                  borderTopWidth: 1,
+                  borderTopColor: colors.cardBorder,
+                  paddingTop: spacing.sm,
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: spacing.sm,
+                }}
+              >
+                <View style={{ flex: 1 }}>
+                  <Text style={{ color: colors.textPrimary, fontFamily: fontFamily.bold, fontSize: 13 }}>
+                    {inv.planName}
+                  </Text>
+                  <Text style={{ color: colors.textSecondary, fontSize: 11, marginTop: 2 }}>
+                    {inv.invoiceNumber} • ₹{Number(inv.totalAmount).toFixed(2)} • {formatDate(inv.paidAt || inv.createdAt)}
+                  </Text>
+                </View>
+                <Pressable
+                  onPress={() =>
+                    openAuthenticatedCareerPath(
+                      inv.pdfUrl || `/api/candidate/invoices/${inv.id}/pdf`
+                    ).catch(() => Alert.alert('Unavailable', 'Could not open invoice PDF.'))
+                  }
+                  style={{
+                    backgroundColor: colors.softBlue,
+                    borderWidth: 1,
+                    borderColor: colors.primary,
+                    borderRadius: radius.sm,
+                    paddingHorizontal: 10,
+                    paddingVertical: 6,
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: 4,
+                  }}
+                >
+                  <Ionicons name="download-outline" size={14} color={colors.primary} />
+                  <Text style={{ color: colors.primary, fontFamily: fontFamily.bold, fontSize: 12 }}>
+                    PDF
+                  </Text>
+                </Pressable>
+              </View>
+            ))
+          )}
+        </View>
       </ScrollView>
       <CheckoutModal
         visible={checkoutPkg !== null}

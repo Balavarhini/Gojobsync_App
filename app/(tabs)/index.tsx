@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { FlatList, Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { AppState, FlatList, Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useDrawer } from '../../components/AppDrawer';
 import JobCard from '../../components/JobCard';
 import { Avatar, Empty, ErrorBox, GradientHeader, ScreenBackground, SkeletonCard } from '../../components/ui';
@@ -38,6 +38,7 @@ export default function Jobs() {
   const [refreshing, setRefreshing] = useState(false);
   const [err, setErr] = useState('');
   const reqId = useRef(0);
+  const lastFetchedAtRef = useRef(0);
 
   const load = useCallback(async (p: number, replace: boolean) => {
     const id = ++reqId.current;
@@ -51,6 +52,7 @@ export default function Jobs() {
       setTotal(r.total);
       setPage(p);
       setHasMore(r.hasMore);
+      if (p === 1) lastFetchedAtRef.current = Date.now();
     } catch (e: any) {
       if (id === reqId.current) setErr(e.message);
     } finally {
@@ -65,6 +67,24 @@ export default function Jobs() {
   useEffect(() => {
     const t = setTimeout(() => load(1, false), 350);
     return () => clearTimeout(t);
+  }, [load]);
+
+  // Refresh page 1 on focus or foreground return if > 60s since last fetch
+  useFocusEffect(
+    useCallback(() => {
+      if (lastFetchedAtRef.current > 0 && Date.now() - lastFetchedAtRef.current > 60_000) {
+        load(1, true);
+      }
+    }, [load])
+  );
+
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active' && lastFetchedAtRef.current > 0 && Date.now() - lastFetchedAtRef.current > 60_000) {
+        load(1, true);
+      }
+    });
+    return () => sub.remove();
   }, [load]);
 
   const applyChip = (chip: (typeof FILTER_CHIPS)[number]) => {

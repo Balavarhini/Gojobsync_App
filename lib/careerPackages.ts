@@ -178,7 +178,7 @@ export const CAREER_PACKAGE_CATALOG: CareerPackageCatalogItem[] = [
     matchKeywords: ['enrollment package'],
     checkoutPlanName: 'Enrollment Package',
     defaultPackageId: 'cmtgxlcyr0000w2lw1wv0yxv4',
-    knownPrice: 99,
+    knownPrice: 1,
     knownGstRate: 18,
     showInPackagesMenu: true,
     entitlementKeys: ['hrContacts', 'premiumProfile'],
@@ -308,7 +308,7 @@ export function resolvePackageInfo(
 export async function fetchCandidatePackages(): Promise<CandidatePackage[]> {
   if (!API_URL) return [];
   try {
-    const res = await fetch(`${API_URL}/api/packages?type=candidate`);
+    const res = await fetch(`${API_URL}/api/packages?type=candidate`, { cache: 'no-store' });
     if (!res.ok) return [];
     const data = await res.json();
     return Array.isArray(data) ? data : [];

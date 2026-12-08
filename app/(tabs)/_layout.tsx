@@ -3,6 +3,7 @@ import { Tabs } from 'expo-router';
 import { ColorValue, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useDrawer } from '../../components/AppDrawer';
+import { useAuth } from '../../lib/auth';
 import { useI18n } from '../../lib/i18n';
 import { useTheme } from '../../lib/theme';
 
@@ -39,6 +40,7 @@ function TabIcon({
 
 export default function TabsLayout() {
   const drawer = useDrawer();
+  const { unreadMessages } = useAuth();
   const { t } = useI18n();
   const { colors, brand, fontFamily, shadows } = useTheme();
   const insets = useSafeAreaInsets();
@@ -126,6 +128,7 @@ export default function TabsLayout() {
         options={{
           title: 'Messages',
           href: null,
+          tabBarBadge: unreadMessages > 0 ? unreadMessages : undefined,
           tabBarIcon: makeIcon('chatbubbles', 'chatbubbles-outline'),
         }}
       />

@@ -1,7 +1,8 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, Platform } from 'react-native';
-import { api, ApiError, Application, Candidate, Job, loadToken, parseSkills, saveToken } from './api';
+import { api, ApiError, Application, Candidate, Job, loadToken, Message, parseSkills, saveToken } from './api';
 import { authenticateWithBiometrics, disableBiometricLogin } from './biometrics';
+import { registerForPushNotificationsAfterLogin, unregisterPushTokenBeforeLogout } from './notifications';
 
 export type LoginResult =
   | { requires2FA: false }
@@ -20,6 +21,8 @@ type Ctx = {
   retryInit: () => Promise<void>;
   savedIds: Set<string>;
   appliedIds: Set<string>;
+  unreadMessages: number;
+  refreshUnreadMessages: () => Promise<void>;
   login: (email: string, password: string) => Promise<LoginResult>;
   verify2FA: (candidateId: string, otp: string) => Promise<void>;
   loginWithBiometrics: () => Promise<void>;
@@ -49,6 +52,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [initError, setInitError] = useState<string | null>(null);
   const [savedIds, setSavedIds] = useState<Set<string>>(new Set());
   const [appliedIds, setAppliedIds] = useState<Set<string>>(new Set());
+  const [unreadMessages, setUnreadMessages] = useState(0);
   const candidateRef = useRef<Candidate | null>(null);
   candidateRef.current = candidate;
 
@@ -64,6 +68,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
+  const refreshUnreadMessages = useCallback(async () => {
+    try {
+      const list = await api<Message[]>('/api/mobile/messages');
+      const count = Array.isArray(list)
+        ? list.filter((m) => m.sender !== 'candidate' && !m.isRead).length
+        : 0;
+      setUnreadMessages(count);
+    } catch {
+      /* non-fatal */
+    }
+  }, []);
+
   const refreshLists = useCallback(async () => {
     try {
       const [saved, apps] = await Promise.all([
@@ -72,8 +88,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       ]);
       setSavedIds(new Set(saved.map((j) => j.id)));
       setAppliedIds(new Set(apps.map((a) => a.requirementId).filter(Boolean) as string[]));
+      refreshUnreadMessages();
     } catch { /* non-fatal */ }
-  }, []);
+  }, [refreshUnreadMessages]);
 
   const refreshProfile = useCallback(async () => {
     setCandidate(await api<Candidate>('/api/mobile/me'));
@@ -118,6 +135,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const appSub = AppState.addEventListener('change', (nextState) => {
       if (nextState === 'active' && active) {
         refreshProfile().catch(() => {});
+        refreshUnreadMessages().catch(() => {});
       }
     });
 
@@ -166,6 +184,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     await saveToken(r.token);
     setCandidate(r.candidate);
     refreshLists();
+    registerForPushNotificationsAfterLogin();
     return { requires2FA: false };
   }, [refreshLists]);
 
@@ -177,6 +196,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     await saveToken(r.token);
     setCandidate(r.candidate);
     refreshLists();
+    registerForPushNotificationsAfterLogin();
   }, [refreshLists]);
 
   const loginWithBiometrics = useCallback(async () => {
@@ -187,6 +207,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const me = await api<Candidate>('/api/mobile/me');
       setCandidate(me);
       refreshLists();
+      registerForPushNotificationsAfterLogin();
     } catch {
       await saveToken(null);
       await disableBiometricLogin();
@@ -208,8 +229,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [login]);
 
   const logout = useCallback(async () => {
+    await unregisterPushTokenBeforeLogout();
     await saveToken(null);
-    setCandidate(null); setSavedIds(new Set()); setAppliedIds(new Set());
+    setCandidate(null); setSavedIds(new Set()); setAppliedIds(new Set()); setUnreadMessages(0);
   }, []);
 
   const toggleSave = useCallback(async (jobId: string) => {
@@ -245,10 +267,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [broadcastSync]);
 
   const value = useMemo<Ctx>(() => ({
-    candidate, booting, initError, retryInit: initializeApp, savedIds, appliedIds, login, verify2FA, loginWithBiometrics,
+    candidate, booting, initError, retryInit: initializeApp, savedIds, appliedIds, unreadMessages, refreshUnreadMessages, login, verify2FA, loginWithBiometrics,
     register, logout, toggleSave, apply, saveProfile, refreshProfile, refreshLists,
     profileComplete: isProfileComplete(candidate),
-  }), [candidate, booting, initError, initializeApp, savedIds, appliedIds, login, verify2FA, loginWithBiometrics, register, logout, toggleSave, apply, saveProfile, refreshProfile, refreshLists]);
+  }), [candidate, booting, initError, initializeApp, savedIds, appliedIds, unreadMessages, refreshUnreadMessages, login, verify2FA, loginWithBiometrics, register, logout, toggleSave, apply, saveProfile, refreshProfile, refreshLists]);
 
   return <AuthCtx.Provider value={value}>{children}</AuthCtx.Provider>;
 }

@@ -12,13 +12,68 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { AiCareerChat } from '../../components/AiCareerChat';
 import { AuthGate, Avatar, Empty, ErrorBox, ScreenBackground } from '../../components/ui';
 import { api, Message } from '../../lib/api';
+import { useAuth } from '../../lib/auth';
 import { useTheme } from '../../lib/theme';
 
+type ParsedJobAlert = {
+  jobId: string;
+  title: string;
+  company: string;
+  location?: string;
+  salary?: string;
+};
+
+function parseJobAlert(message: string): ParsedJobAlert | null {
+  if (!message.includes('New Job Alert')) return null;
+  const linkMatch = message.match(/\/careers\/jobs\/([A-Za-z0-9_-]+)/);
+  if (!linkMatch) return null;
+  const jobId = linkMatch[1];
+
+  const lines = message
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+  const firstLine = lines[0] || '';
+  const alertIdx = firstLine.indexOf('New Job Alert:');
+  let title = 'New Job Opportunity';
+  let company = 'GoJobSync Employer';
+  if (alertIdx !== -1) {
+    const afterPrefix = firstLine.slice(alertIdx + 'New Job Alert:'.length).trim();
+    const bangIdx = afterPrefix.lastIndexOf('!');
+    const core = bangIdx !== -1 ? afterPrefix.slice(0, bangIdx) : afterPrefix;
+    const lastAtIdx = core.lastIndexOf(' at ');
+    if (lastAtIdx !== -1) {
+      title = core.slice(0, lastAtIdx).trim() || title;
+      company = core.slice(lastAtIdx + 4).trim() || company;
+    } else if (core.trim()) {
+      title = core.trim();
+    }
+  }
+
+  const findField = (label: string) => {
+    const re = new RegExp(`${label}\\s*:`, 'i');
+    const line = lines.find((l) => re.test(l));
+    if (!line) return undefined;
+    const idx = line.search(re);
+    return line.slice(idx).replace(new RegExp(`^${label}\\s*:\\s*`, 'i'), '').trim() || undefined;
+  };
+
+  return {
+    jobId,
+    title,
+    company,
+    location: findField('Location'),
+    salary: findField('Salary'),
+  };
+}
+
 function Chat() {
+  const router = useRouter();
+  const { refreshUnreadMessages } = useAuth();
   const { colors, brand, radius, spacing, typography, shadows, fontFamily } = useTheme();
   const [msgs, setMsgs] = useState<Message[] | null>(null);
   const [text, setText] = useState('');
@@ -31,10 +86,11 @@ function Chat() {
     try {
       setErr('');
       setMsgs(await api<Message[]>('/api/mobile/messages?markRead=true'));
+      refreshUnreadMessages().catch(() => {});
     } catch (e: any) {
       setErr(e.message);
     }
-  }, []);
+  }, [refreshUnreadMessages]);
 
   useFocusEffect(useCallback(() => { load(); }, [load]));
 
@@ -173,6 +229,89 @@ function Chat() {
           const time = m.sentAt
             ? new Date(m.sentAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
             : '';
+          const jobAlert = !mine ? parseJobAlert(m.message) : null;
+
+          if (jobAlert) {
+            return (
+              <View
+                style={[
+                  shadows.card,
+                  {
+                    backgroundColor: colors.card,
+                    borderWidth: 1,
+                    borderColor: colors.cardBorder,
+                    borderRadius: radius.md,
+                    padding: spacing.md + 2,
+                    marginBottom: spacing.sm + 2,
+                    alignSelf: 'stretch',
+                  },
+                ]}
+              >
+                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 }}>
+                  <View
+                    style={{
+                      backgroundColor: colors.chipBg,
+                      paddingHorizontal: 8,
+                      paddingVertical: 2,
+                      borderRadius: radius.pill,
+                    }}
+                  >
+                    <Text style={{ color: colors.chipText, fontSize: 10, fontFamily: fontFamily.bold }}>
+                      NEW JOB ALERT
+                    </Text>
+                  </View>
+                  {time ? (
+                    <Text style={{ fontSize: 11, color: colors.textSecondary, fontFamily: fontFamily.regular }}>
+                      {time}
+                    </Text>
+                  ) : null}
+                </View>
+
+                <Text style={[typography.heading, { color: colors.textPrimary, fontSize: 15 }]} numberOfLines={2}>
+                  {jobAlert.title}
+                </Text>
+                <Text style={{ color: colors.primary, fontFamily: fontFamily.semibold, fontSize: 13, marginTop: 2 }} numberOfLines={1}>
+                  {jobAlert.company}
+                </Text>
+
+                {jobAlert.location || jobAlert.salary ? (
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md, marginTop: spacing.sm }}>
+                    {jobAlert.location ? (
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                        <Ionicons name="location-outline" size={13} color={colors.textSecondary} />
+                        <Text style={{ color: colors.textSecondary, fontSize: 12 }}>{jobAlert.location}</Text>
+                      </View>
+                    ) : null}
+                    {jobAlert.salary ? (
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                        <Ionicons name="cash-outline" size={13} color={colors.textSecondary} />
+                        <Text style={{ color: colors.textSecondary, fontSize: 12 }}>{jobAlert.salary}</Text>
+                      </View>
+                    ) : null}
+                  </View>
+                ) : null}
+
+                <Pressable
+                  onPress={() => router.push(`/job/${jobAlert.jobId}`)}
+                  style={{
+                    marginTop: spacing.md,
+                    backgroundColor: colors.primaryButtonBg,
+                    borderRadius: radius.sm,
+                    paddingVertical: 9,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    flexDirection: 'row',
+                    gap: 6,
+                  }}
+                >
+                  <Text style={{ color: colors.primaryButtonText, fontFamily: fontFamily.bold, fontSize: 13 }}>
+                    View job
+                  </Text>
+                  <Ionicons name="arrow-forward" size={14} color={colors.primaryButtonText} />
+                </Pressable>
+              </View>
+            );
+          }
 
           return (
             <View

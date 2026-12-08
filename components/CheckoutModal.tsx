@@ -39,8 +39,8 @@ function buildRazorpayCheckoutHtml(opts: {
 <head>
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <style>
-    body { margin: 0; background: ${NAVY}; color: #FFFFFF; font-family: -apple-system, BlinkMacSystemFont, sans-serif; display: flex; align-items: center; justify-content: center; height: 100vh; }
-    .msg { text-align: center; padding: 24px; }
+    body { margin: 0; background: #F4F7FB; color: ${NAVY}; font-family: -apple-system, BlinkMacSystemFont, sans-serif; display: flex; align-items: center; justify-content: center; height: 100vh; }
+    .msg { text-align: center; padding: 24px; font-weight: 600; font-size: 14px; }
   </style>
   <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
 </head>
@@ -53,8 +53,13 @@ function buildRazorpayCheckoutHtml(opts: {
           if (window.ReactNativeWebView) window.ReactNativeWebView.postMessage(JSON.stringify(payload));
         } catch (e) {}
       }
+      function hideStatus() {
+        var st = document.getElementById('status');
+        if (st) st.style.display = 'none';
+      }
       if (!window.Razorpay) {
-        document.getElementById('status').textContent = 'Razorpay SDK failed to load.';
+        var st = document.getElementById('status');
+        if (st) st.textContent = 'Razorpay SDK failed to load.';
         send({ type: 'error', error: 'Razorpay SDK failed to load.' });
         return;
       }
@@ -72,6 +77,7 @@ function buildRazorpayCheckoutHtml(opts: {
         },
         theme: { color: '${NAVY}' },
         handler: function(res) {
+          hideStatus();
           send({
             type: 'success',
             razorpay_payment_id: res.razorpay_payment_id,
@@ -81,14 +87,18 @@ function buildRazorpayCheckoutHtml(opts: {
         },
         modal: {
           ondismiss: function() {
+            hideStatus();
             send({ type: 'dismissed' });
           }
         }
       });
       rzp.on('payment.failed', function(res) {
+        hideStatus();
         send({ type: 'failed', error: (res && res.error && res.error.description) || 'Payment failed' });
       });
       rzp.open();
+      hideStatus();
+      send({ type: 'opened' });
     })();
   </script>
 </body>
@@ -111,24 +121,57 @@ export function CheckoutModal({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
+  const [verifiedInvoice, setVerifiedInvoice] = useState<{
+    id: string;
+    invoiceNumber: string;
+    totalAmount: number;
+    emailStatus?: string;
+    pdfUrl?: string;
+  } | null>(null);
+  const [serverQuote, setServerQuote] = useState<{
+    planName: string;
+    baseAmount: number;
+    gstRate: number;
+    gstAmount: number;
+    discountAmount: number;
+    totalAmount: number;
+  } | null>(null);
   const [gatewayHtml, setGatewayHtml] = useState<string | null>(null);
 
   useEffect(() => {
-    if (visible) {
+    if (visible && pkg) {
       setError(null);
       setSuccess(false);
+      setVerifiedInvoice(null);
       setGatewayHtml(null);
       setBusy(false);
+      const qPkgId = encodeURIComponent(pkg.dbPackage?.id || pkg.item.defaultPackageId);
+      const qPlan = encodeURIComponent(pkg.dbPackage?.name || pkg.item.checkoutPlanName);
+      api<{
+        planName: string;
+        baseAmount: number;
+        gstRate: number;
+        gstAmount: number;
+        discountAmount: number;
+        totalAmount: number;
+      }>(`/api/candidate/checkout/quote?packageId=${qPkgId}&planName=${qPlan}`)
+        .then((q) => {
+          if (q && typeof q.totalAmount === 'number') setServerQuote(q);
+        })
+        .catch(() => {
+          setServerQuote(null);
+        });
     }
   }, [visible, pkg?.item.key]);
 
   if (!pkg) return null;
 
-  const basePrice = pkg.dbPackage?.price ?? pkg.item.knownPrice;
-  const gstRate = pkg.dbPackage?.gstRate ?? pkg.item.knownGstRate;
-  const gstAmount = Math.round(basePrice * (gstRate / 100));
-  const totalAmount = basePrice + gstAmount;
-  const planName = pkg.dbPackage?.name || pkg.item.checkoutPlanName;
+  const basePrice = serverQuote?.baseAmount ?? pkg.dbPackage?.price ?? pkg.item.knownPrice;
+  const gstRate = serverQuote?.gstRate ?? pkg.dbPackage?.gstRate ?? pkg.item.knownGstRate;
+  const discountAmount = serverQuote?.discountAmount ?? 0;
+  const gstAmount = serverQuote?.gstAmount ?? Math.round(basePrice * (gstRate / 100));
+  const totalAmount = serverQuote?.totalAmount ?? (basePrice - discountAmount + gstAmount);
+  const planName = serverQuote?.planName || pkg.dbPackage?.name || pkg.item.checkoutPlanName;
   const packageId = pkg.dbPackage?.id || pkg.item.defaultPackageId;
 
   const verifyServerPayment = async (payload: {
@@ -138,7 +181,18 @@ export function CheckoutModal({
   }) => {
     setBusy(true);
     try {
-      const res = await api<{ success: boolean; error?: string; packageKey?: string | null }>(
+      const res = await api<{
+        success: boolean;
+        error?: string;
+        packageKey?: string | null;
+        invoice?: {
+          id: string;
+          invoiceNumber: string;
+          totalAmount: number;
+          emailStatus?: string;
+          pdfUrl?: string;
+        };
+      }>(
         '/api/candidate/checkout/verify-payment',
         {
           method: 'POST',
@@ -153,15 +207,13 @@ export function CheckoutModal({
       }
       await refreshProfile().catch(() => { });
       setGatewayHtml(null);
+      setVerifiedInvoice(res.invoice || null);
       setSuccess(true);
       const isPortfolioPurchase =
         res.packageKey === 'portfolio_generator' || pkg.item.key === 'portfolio_generator';
       if (isPortfolioPurchase) {
         openAuthenticatedCareerPath('/careers/portfolio').catch(() => { });
       }
-      setTimeout(() => {
-        onSuccess();
-      }, 1200);
     } catch (e: any) {
       setGatewayHtml(null);
       setError(e?.message || 'Payment verification failed.');
@@ -176,12 +228,21 @@ export function CheckoutModal({
     setBusy(true);
 
     try {
-      const order = await api<{ orderId: string; amount: number; keyId: string }>(
+      const order = await api<{
+        orderId: string;
+        amount: number;
+        keyId: string;
+        planName?: string;
+        baseAmount?: number;
+        gstRate?: number;
+        gstAmount?: number;
+        discountAmount?: number;
+        totalAmount?: number;
+      }>(
         '/api/candidate/checkout/create-order',
         {
           method: 'POST',
           body: {
-            amount: basePrice,
             planName,
             candidateId: candidate.id,
             packageId,
@@ -191,6 +252,17 @@ export function CheckoutModal({
 
       if (!order?.orderId || !order?.keyId) {
         throw new Error('Could not initialize Razorpay order.');
+      }
+
+      if (typeof order.totalAmount === 'number' && typeof order.baseAmount === 'number') {
+        setServerQuote({
+          planName: order.planName || planName,
+          baseAmount: order.baseAmount,
+          gstRate: order.gstRate ?? gstRate,
+          gstAmount: order.gstAmount ?? gstAmount,
+          discountAmount: order.discountAmount ?? 0,
+          totalAmount: order.totalAmount,
+        });
       }
 
       if (Platform.OS === 'web' && typeof window !== 'undefined') {
@@ -259,8 +331,19 @@ export function CheckoutModal({
     }
   };
 
+  const handleModalRequestClose = () => {
+    if (gatewayHtml) {
+      setGatewayHtml(null);
+      setBusy(false);
+      setError('Payment was cancelled. You can retry whenever you are ready.');
+      return;
+    }
+    setBusy(false);
+    onClose();
+  };
+
   return (
-    <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
+    <Modal visible={visible} animationType="slide" onRequestClose={handleModalRequestClose}>
       <View style={{ flex: 1, backgroundColor: LIGHT_AQUA, paddingTop: insets.top, paddingBottom: insets.bottom }}>
         {gatewayHtml ? (
           <View style={{ flex: 1 }}>
@@ -269,8 +352,10 @@ export function CheckoutModal({
               <Pressable
                 onPress={() => {
                   setGatewayHtml(null);
+                  setBusy(false);
                   setError('Payment was cancelled. You can retry whenever you are ready.');
                 }}
+                accessibilityLabel="Close"
               >
                 <Ionicons name="close" size={24} color="#FFFFFF" />
               </Pressable>
@@ -282,7 +367,9 @@ export function CheckoutModal({
               onMessage={(ev: any) => {
                 try {
                   const msg = JSON.parse(ev.nativeEvent.data);
-                  if (msg.type === 'success') {
+                  if (msg.type === 'opened') {
+                    setBusy(false);
+                  } else if (msg.type === 'success') {
                     verifyServerPayment({
                       razorpay_payment_id: msg.razorpay_payment_id,
                       razorpay_order_id: msg.razorpay_order_id,
@@ -290,9 +377,11 @@ export function CheckoutModal({
                     });
                   } else if (msg.type === 'dismissed') {
                     setGatewayHtml(null);
+                    setBusy(false);
                     setError('Payment was cancelled. You can retry whenever you are ready.');
                   } else if (msg.type === 'failed' || msg.type === 'error') {
                     setGatewayHtml(null);
+                    setBusy(false);
                     setError(msg.error || 'Payment failed. Please try again.');
                   }
                 } catch {
@@ -352,9 +441,15 @@ export function CheckoutModal({
               <View style={styles.summaryCard}>
                 <Text style={{ fontSize: 17, fontWeight: '700', color: NAVY, marginBottom: 12 }}>Order Summary</Text>
                 <View style={styles.summaryRow}>
-                  <Text style={styles.summaryLabel}>{pkg.item.title}</Text>
+                  <Text style={styles.summaryLabel}>{planName}</Text>
                   <Text style={styles.summaryValue}>₹{basePrice}</Text>
                 </View>
+                {discountAmount > 0 ? (
+                  <View style={styles.summaryRow}>
+                    <Text style={styles.summaryLabel}>Discount</Text>
+                    <Text style={[styles.summaryValue, { color: '#15803D' }]}>-₹{discountAmount}</Text>
+                  </View>
+                ) : null}
                 {gstRate > 0 ? (
                   <View style={styles.summaryRow}>
                     <Text style={styles.summaryLabel}>GST ({gstRate}%)</Text>
@@ -375,32 +470,100 @@ export function CheckoutModal({
               ) : null}
 
               {success ? (
-                <View style={[styles.okBox, { flexDirection: 'column', alignItems: 'flex-start', gap: 10 }]}>
+                <View style={[styles.okBox, { flexDirection: 'column', alignItems: 'stretch', gap: 10 }]}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                    <Ionicons name="checkmark-circle" size={20} color={TURQUOISE} />
-                    <Text style={{ color: NAVY, fontSize: 14, fontWeight: '700', flex: 1 }}>
-                      Payment Verified! {pkg.item.title} is now active.
-                    </Text>
+                    <Ionicons name="checkmark-circle" size={22} color={TURQUOISE} />
+                    <View style={{ flex: 1 }}>
+                      <Text style={{ color: NAVY, fontSize: 15, fontWeight: '800' }}>
+                        Payment Successful
+                      </Text>
+                      <Text style={{ color: '#475569', fontSize: 12, marginTop: 2 }}>
+                        {pkg.item.title} is now active in your GoJobSync account.
+                      </Text>
+                    </View>
                   </View>
-                  {pkg.item.key === 'portfolio_generator' ? (
-                    <Pressable
-                      onPress={() => openAuthenticatedCareerPath('/careers/portfolio').catch(() => { })}
+
+                  {verifiedInvoice ? (
+                    <View
                       style={{
-                        backgroundColor: NAVY,
-                        paddingHorizontal: 14,
-                        paddingVertical: 8,
-                        borderRadius: 8,
-                        flexDirection: 'row',
-                        alignItems: 'center',
-                        gap: 6,
+                        backgroundColor: '#FFFFFF',
+                        borderRadius: 10,
+                        padding: 10,
+                        borderWidth: 1,
+                        borderColor: '#CBECEB',
+                        gap: 4,
                       }}
                     >
-                      <Ionicons name="globe-outline" size={16} color={TURQUOISE} />
-                      <Text style={{ color: '#FFFFFF', fontSize: 13, fontWeight: '700' }}>
-                        View Portfolio
+                      <Text style={{ color: NAVY, fontSize: 12, fontWeight: '700' }}>
+                        Invoice: {verifiedInvoice.invoiceNumber} • ₹{Number(verifiedInvoice.totalAmount).toFixed(2)}
                       </Text>
-                    </Pressable>
+                      <Text style={{ color: '#475569', fontSize: 11 }}>
+                        {verifiedInvoice.emailStatus === 'sent'
+                          ? 'Confirmation email with PDF invoice sent to your registered email.'
+                          : 'Invoice is ready to download below.'}
+                      </Text>
+                    </View>
                   ) : null}
+
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                    {verifiedInvoice ? (
+                      <Pressable
+                        onPress={() =>
+                          openAuthenticatedCareerPath(
+                            verifiedInvoice.pdfUrl || `/api/candidate/invoices/${verifiedInvoice.id}/pdf`
+                          ).catch(() => { })
+                        }
+                        style={{
+                          backgroundColor: TURQUOISE,
+                          paddingHorizontal: 14,
+                          paddingVertical: 9,
+                          borderRadius: 8,
+                          flexDirection: 'row',
+                          alignItems: 'center',
+                          gap: 6,
+                        }}
+                      >
+                        <Ionicons name="document-text-outline" size={16} color="#FFFFFF" />
+                        <Text style={{ color: '#FFFFFF', fontSize: 13, fontWeight: '700' }}>
+                          Download Invoice
+                        </Text>
+                      </Pressable>
+                    ) : null}
+
+                    {pkg.item.key === 'portfolio_generator' ? (
+                      <Pressable
+                        onPress={() => openAuthenticatedCareerPath('/careers/portfolio').catch(() => { })}
+                        style={{
+                          backgroundColor: NAVY,
+                          paddingHorizontal: 14,
+                          paddingVertical: 9,
+                          borderRadius: 8,
+                          flexDirection: 'row',
+                          alignItems: 'center',
+                          gap: 6,
+                        }}
+                      >
+                        <Ionicons name="globe-outline" size={16} color={LIGHT_AQUA} />
+                        <Text style={{ color: '#FFFFFF', fontSize: 13, fontWeight: '700' }}>
+                          View Portfolio
+                        </Text>
+                      </Pressable>
+                    ) : null}
+
+                    <Pressable
+                      onPress={onSuccess}
+                      style={{
+                        backgroundColor: '#FFFFFF',
+                        borderWidth: 1,
+                        borderColor: NAVY,
+                        paddingHorizontal: 14,
+                        paddingVertical: 9,
+                        borderRadius: 8,
+                      }}
+                    >
+                      <Text style={{ color: NAVY, fontSize: 13, fontWeight: '700' }}>Done</Text>
+                    </Pressable>
+                  </View>
                 </View>
               ) : null}
 
