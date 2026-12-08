@@ -1,7 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { useEffect, useState } from 'react';
 import {
-  Alert,
   Modal,
   Pressable,
   ScrollView,
@@ -22,6 +21,7 @@ import {
   EMPLOYMENT_TYPES,
 } from '../lib/profileData';
 import { useTheme } from '../lib/theme';
+import { showAlert } from '../lib/feedback';
 import { MonthYearPicker, SearchableSelect } from './ProfilePickers';
 import { Button, Field } from './ui';
 
@@ -644,10 +644,18 @@ export function ExperienceModal({
 
   const submit = () => {
     if (!companyName.trim() || !jobTitle.trim() || !startDate.trim()) {
-      return Alert.alert('Required fields', 'Please enter company name, job title, and start date.');
+      return showAlert({
+        type: 'warning',
+        title: 'Required fields',
+        message: 'Please enter company name, job title, and start date.',
+      });
     }
     if (!currentlyWorking && !endDate.trim()) {
-      return Alert.alert('End date required', 'Select an end date or check "I currently work here".');
+      return showAlert({
+        type: 'warning',
+        title: 'End date required',
+        message: 'Select an end date or check "I currently work here".',
+      });
     }
     onSave({
       id: initial?.id,
@@ -804,15 +812,20 @@ export function EducationModal({
 
   const submit = () => {
     if (!educationLevel || !degree.trim() || !institutionName.trim() || !yearOfPassing) {
-      return Alert.alert('Required fields', 'Fill in level, degree, institution, and year of passing.');
+      return showAlert({
+        type: 'warning',
+        title: 'Required fields',
+        message: 'Fill in level, degree, institution, and year of passing.',
+      });
     }
     if (gradeValue.trim()) {
       const num = Number(gradeValue.trim());
       if (Number.isNaN(num) || num < 0 || (gradingType === 'CGPA' && num > 10) || (gradingType === 'Percentage' && num > 100)) {
-        return Alert.alert(
-          'Invalid grade',
-          gradingType === 'CGPA' ? 'CGPA must be between 0 and 10.' : 'Percentage must be between 0 and 100.'
-        );
+        return showAlert({
+          type: 'warning',
+          title: 'Invalid grade',
+          message: gradingType === 'CGPA' ? 'CGPA must be between 0 and 10.' : 'Percentage must be between 0 and 100.',
+        });
       }
     }
     onSave({

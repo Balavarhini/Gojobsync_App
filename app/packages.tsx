@@ -2,7 +2,6 @@ import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   AppState,
   Linking,
   Pressable,
@@ -17,6 +16,7 @@ import { CheckoutModal } from '../components/CheckoutModal';
 import { ScreenBackground } from '../components/ScreenBackground';
 import { api, API_URL, CandidatePackage } from '../lib/api';
 import { useAuth } from '../lib/auth';
+import { showAlert, showToast } from '../lib/feedback';
 import {
   CAREER_PACKAGE_CATALOG,
   fetchCandidatePackages,
@@ -95,7 +95,11 @@ export default function CareerPackagesScreen() {
           const info = resolvePackageInfo(match, pkgs, candidate);
           if (info.purchased) {
             pendingBuyRef.current = null;
-            Alert.alert('Purchase Confirmed ✓', `${pending.title} is now active in your account.`);
+            showAlert({
+              type: 'success',
+              title: 'Purchase Confirmed',
+              message: `${pending.title} is now active in your account.`,
+            });
           }
         }
       }
@@ -105,12 +109,20 @@ export default function CareerPackagesScreen() {
 
   const buyPackage = (pkg: ResolvedPackageInfo) => {
     if (!API_URL) {
-      Alert.alert('Unavailable', 'Backend URL is not configured.');
+      showAlert({
+        type: 'warning',
+        title: 'Unavailable',
+        message: 'Service is not configured right now.',
+      });
       return;
     }
     if (pkg.purchased && pkg.item.key === 'portfolio_generator') {
       openAuthenticatedCareerPath('/careers/portfolio').catch(() =>
-        Alert.alert('Unavailable', 'Could not open Portfolio Generator.')
+        showAlert({
+          type: 'error',
+          title: 'Unavailable',
+          message: 'Could not open Portfolio Generator.',
+        })
       );
       return;
     }
@@ -445,7 +457,13 @@ export default function CareerPackagesScreen() {
                   onPress={() =>
                     openAuthenticatedCareerPath(
                       inv.pdfUrl || `/api/candidate/invoices/${inv.id}/pdf`
-                    ).catch(() => Alert.alert('Unavailable', 'Could not open invoice PDF.'))
+                    ).catch(() =>
+                      showAlert({
+                        type: 'error',
+                        title: 'Unavailable',
+                        message: 'Could not open invoice PDF.',
+                      })
+                    )
                   }
                   style={{
                     backgroundColor: colors.softBlue,
@@ -477,7 +495,11 @@ export default function CareerPackagesScreen() {
           const title = checkoutPkg?.item.title || 'Package';
           setCheckoutPkg(null);
           load(true);
-          Alert.alert('Purchase Confirmed ✓', `${title} is now active in your account.`);
+          showAlert({
+            type: 'success',
+            title: 'Purchase Confirmed',
+            message: `${title} is now active in your account.`,
+          });
         }}
       />
     </ScreenBackground>

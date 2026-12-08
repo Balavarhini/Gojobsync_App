@@ -3,7 +3,6 @@ import { useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   FlatList,
   KeyboardAvoidingView,
   Platform,
@@ -15,6 +14,7 @@ import {
   View,
 } from 'react-native';
 import { api } from '../lib/api';
+import { showAlert, showRequestErrorAlert, showToast } from '../lib/feedback';
 import { brand, useTheme } from '../lib/theme';
 import { ErrorBox } from './ui';
 
@@ -98,32 +98,33 @@ export function AiCareerChat() {
       setTimeout(() => listRef.current?.scrollToEnd({ animated: true }), 80);
     } catch (e: any) {
       setMessages((prev) => (prev || []).filter((m) => m.id !== tempId));
-      Alert.alert('Unable to send message', e?.message || 'Please try again.', [
-        { text: 'Cancel', style: 'cancel' },
-        { text: 'Retry', onPress: () => sendMessage(q) },
-      ]);
+      showRequestErrorAlert(e, {
+        title: 'Unable to send message',
+        onRetry: () => sendMessage(q),
+      });
     } finally {
       setSending(false);
     }
   };
 
   const clearHistory = () => {
-    Alert.alert('Clear conversation?', 'This will delete your GoJobSync AI chat history.', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Clear',
-        style: 'destructive',
-        onPress: async () => {
-          try {
-            await api('/api/chat/history', { method: 'DELETE' });
-            setConversationId(null);
-            setMessages([]);
-          } catch (e: any) {
-            Alert.alert('Could not clear history', e?.message || 'Try again.');
-          }
-        },
+    showAlert({
+      type: 'warning',
+      title: 'Clear conversation?',
+      message: 'This will delete your GoJobSync AI chat history.',
+      primaryText: 'Clear',
+      onPrimary: async () => {
+        try {
+          await api('/api/chat/history', { method: 'DELETE' });
+          setConversationId(null);
+          setMessages([]);
+          showToast({ type: 'success', title: 'Chat history cleared' });
+        } catch (e: any) {
+          showRequestErrorAlert(e, { title: 'Could not clear history' });
+        }
       },
-    ]);
+      secondaryText: 'Cancel',
+    });
   };
 
   if (err) return <ErrorBox text={err} onRetry={loadHistory} />;

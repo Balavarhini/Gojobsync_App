@@ -2,8 +2,9 @@ import Constants from 'expo-constants';
 import * as Device from 'expo-device';
 import * as Notifications from 'expo-notifications';
 import * as SecureStore from 'expo-secure-store';
-import { Platform, Alert } from 'react-native';
+import { Platform } from 'react-native';
 import { api } from './api';
+import { showAlert } from './feedback';
 import { brand } from './theme';
 
 const PUSH_TOKEN_KEY = 'jobsync_push_token';
@@ -58,15 +59,16 @@ async function loadPushToken(): Promise<string | null> {
 
 function askPermissionWithExplanation(): Promise<boolean> {
   return new Promise((resolve) => {
-    Alert.alert(
-      'Job Alerts & Messages',
-      'Allow notifications so GoJobSync can alert you when companies post new jobs or HR sends a message.',
-      [
-        { text: 'Not now', style: 'cancel', onPress: () => resolve(false) },
-        { text: 'Allow', onPress: () => resolve(true) },
-      ],
-      { cancelable: true, onDismiss: () => resolve(false) }
-    );
+    showAlert({
+      type: 'info',
+      title: 'Job Alerts & Messages',
+      message: 'Allow notifications so GoJobSync can alert you when companies post new jobs or HR sends a message.',
+      primaryText: 'Allow',
+      onPrimary: () => resolve(true),
+      secondaryText: 'Not now',
+      onSecondary: () => resolve(false),
+      dismissible: false,
+    });
   });
 }
 

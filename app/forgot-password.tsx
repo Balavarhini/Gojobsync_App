@@ -2,7 +2,6 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import {
-  Alert,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -12,6 +11,7 @@ import {
 } from 'react-native';
 import { Button, Field, GradientHeader, ScreenBackground } from '../components/ui';
 import { api } from '../lib/api';
+import { showAlert, showRequestErrorAlert } from '../lib/feedback';
 import { useTheme } from '../lib/theme';
 
 export default function ForgotPasswordScreen() {
@@ -24,7 +24,11 @@ export default function ForgotPasswordScreen() {
   const submit = async () => {
     const clean = email.trim().toLowerCase();
     if (!clean || !clean.includes('@')) {
-      Alert.alert('Invalid email', 'Please enter a valid email address.');
+      showAlert({
+        type: 'warning',
+        title: 'Invalid email',
+        message: 'Please enter a valid email address.',
+      });
       return;
     }
     setBusy(true);
@@ -34,18 +38,16 @@ export default function ForgotPasswordScreen() {
         { method: 'POST', body: { email: clean } }
       );
       if (!res?.ok) {
-        Alert.alert('Unable to send email', 'The server did not confirm email delivery.');
+        showAlert({
+          type: 'error',
+          title: 'Unable to send email',
+          message: 'Please try again in a moment.',
+        });
         return;
       }
       setSent(true);
     } catch (e: any) {
-      const msg = String(e?.message || 'Unable to send email.');
-      const title = msg.toLowerCase().includes('smtp')
-        ? 'SMTP configuration missing'
-        : msg.toLowerCase().includes('temporarily')
-          ? 'Email delivery temporarily unavailable'
-          : 'Unable to send email';
-      Alert.alert(title, msg);
+      showRequestErrorAlert(e, { title: 'Unable to send email', onRetry: submit });
     } finally {
       setBusy(false);
     }

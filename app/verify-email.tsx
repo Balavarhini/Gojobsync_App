@@ -3,7 +3,6 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -13,6 +12,7 @@ import {
 } from 'react-native';
 import { Button, Field, GradientHeader, ScreenBackground } from '../components/ui';
 import { api } from '../lib/api';
+import { showAlert, showRequestErrorAlert } from '../lib/feedback';
 import { useTheme } from '../lib/theme';
 
 type VerifyState = 'verifying' | 'pending' | 'success' | 'expired' | 'failed';
@@ -64,7 +64,11 @@ export default function VerifyEmailScreen() {
   const handleResend = async () => {
     const target = email.trim();
     if (!target) {
-      return Alert.alert('Email required', 'Please enter your registered email address.');
+      return showAlert({
+        type: 'warning',
+        title: 'Email required',
+        message: 'Please enter your registered email address.',
+      });
     }
     setResending(true);
     setResendInfo('');
@@ -74,18 +78,16 @@ export default function VerifyEmailScreen() {
         { method: 'POST', body: { email: target } }
       );
       if (!res?.ok) {
-        Alert.alert('Unable to send email', 'The server did not confirm email delivery.');
+        showAlert({
+          type: 'error',
+          title: 'Unable to send email',
+          message: 'Please try again in a moment.',
+        });
         return;
       }
       setResendInfo(res.message || 'Email sent successfully.');
     } catch (e: any) {
-      const msg = String(e?.message || 'Unable to send email.');
-      const title = msg.toLowerCase().includes('smtp')
-        ? 'SMTP configuration missing'
-        : msg.toLowerCase().includes('temporarily')
-          ? 'Email delivery temporarily unavailable'
-          : 'Unable to send email';
-      Alert.alert(title, msg);
+      showRequestErrorAlert(e, { title: 'Unable to send email', onRetry: handleResend });
     } finally {
       setResending(false);
     }

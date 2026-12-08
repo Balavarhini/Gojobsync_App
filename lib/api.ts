@@ -16,32 +16,54 @@ export async function saveToken(t: string | null) {
 
 export class ApiError extends Error {
   status: number;
-  constructor(message: string, status: number) { super(message); this.status = status; }
+  endpoint?: string;
+  method?: string;
+  constructor(message: string, status: number, endpoint?: string, method?: string) {
+    super(message);
+    this.status = status;
+    this.endpoint = endpoint;
+    this.method = method;
+  }
 }
 
 export async function api<T = any>(
   path: string,
   opts: { method?: string; body?: unknown } = {}
 ): Promise<T> {
-  if (!API_URL) throw new ApiError('EXPO_PUBLIC_API_URL is not set (see README).', 0);
+  if (!API_URL) throw new ApiError('EXPO_PUBLIC_API_URL is not set (see README).', 0, path, opts.method || 'GET');
+  const method = opts.method || 'GET';
+  const url = `${API_URL}${path}`;
   const headers: Record<string, string> = { Accept: 'application/json' };
   if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
   if (memToken) headers.Authorization = `Bearer ${memToken}`;
 
   let res: Response;
   try {
-    res = await fetch(`${API_URL}${path}`, {
-      method: opts.method || 'GET',
+    res = await fetch(url, {
+      method,
       headers,
       body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
     });
-  } catch {
-    throw new ApiError('Network error. Check your internet connection.', 0);
+  } catch (err) {
+    if (typeof __DEV__ !== 'undefined' && __DEV__) {
+      console.error(`[API Network Error] ${method} ${url}`, err);
+    }
+    throw new ApiError('Please check your internet connection and try again.', 0, path, method);
   }
   const text = await res.text();
   let data: any = null;
   try { data = text ? JSON.parse(text) : null; } catch { /* non-JSON body */ }
-  if (!res.ok) throw new ApiError(data?.error || data?.message || `Request failed (${res.status})`, res.status);
+  if (!res.ok) {
+    if (typeof __DEV__ !== 'undefined' && __DEV__) {
+      const snippet = text ? text.slice(0, 300) : '(empty body)';
+      console.error(`[API Error] ${method} ${url} -> ${res.status}`, snippet);
+    }
+    const fallbackMsg =
+      res.status >= 500
+        ? 'Please try again in a moment.'
+        : 'Could not complete your request. Please try again.';
+    throw new ApiError(data?.error || data?.message || fallbackMsg, res.status, path, method);
+  }
   return data as T;
 }
 
@@ -236,7 +258,15 @@ export function uploadWithProgress<T = any>(
       if (xhr.status >= 200 && xhr.status < 300) {
         resolve(data as T);
       } else {
-        reject(new ApiError(data?.error || data?.message || `Upload failed (${xhr.status})`, xhr.status));
+        if (typeof __DEV__ !== 'undefined' && __DEV__) {
+          const snippet = xhr.responseText ? xhr.responseText.slice(0, 300) : '(empty body)';
+          console.error(`[API Upload Error] POST ${API_URL}${path} -> ${xhr.status}`, snippet);
+        }
+        const fallbackMsg =
+          xhr.status >= 500
+            ? 'Please try again in a moment.'
+            : 'Upload could not be completed. Please try again.';
+        reject(new ApiError(data?.error || data?.message || fallbackMsg, xhr.status, path, 'POST'));
       }
     };
     xhr.onerror = () => reject(new ApiError('Network error during upload.', 0));
@@ -249,3 +279,29 @@ export const parseSkills = (s?: string | null): string[] => {
   try { const p = JSON.parse(s); if (Array.isArray(p)) return p.map(String); } catch { /* csv */ }
   return s.split(',').map((x) => x.trim()).filter(Boolean);
 };
+
+export function formatSalaryDisplay(raw?: string | null): string {
+  const s = (raw || '').trim();
+  if (!s) return '';
+  if (/not disclosed|negotiable|competitive|as per/i.test(s)) return s;
+
+  const isLpa = /\blpa\b|lakhs?\s*(?:per\s*annum|p\.?a\.?)/i.test(s);
+  const cleaned = s
+    .replace(/\s*(\/|per)\s*(month|mo|year|yr|annum)\b/gi, '')
+    .replace(/\b(p\.?m\.?|p\.?a\.?)\b/gi, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  const normalizedRange = cleaned
+    .replace(/\s*(?:[-–—]|to)\s*/gi, ' – ')
+    .replace(/^₹\s*/, '');
+
+  if (isLpa) {
+    const withLpa = /\blpa\b/i.test(normalizedRange)
+      ? normalizedRange.replace(/\blpa\b/gi, 'LPA')
+      : `${normalizedRange.replace(/lakhs?/gi, '').trim()} LPA`;
+    return `₹${withLpa}`;
+  }
+
+  return `₹${normalizedRange} / month`;
+}

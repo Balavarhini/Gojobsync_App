@@ -12,6 +12,8 @@ import { Stack, useRouter } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { AppAlertHost } from '../components/AppAlert';
+import { AppToastHost } from '../components/AppToast';
 import { DrawerProvider } from '../components/AppDrawer';
 import { SplashOverlay } from '../components/SplashOverlay';
 import { AuthProvider, useAuth } from '../lib/auth';
@@ -96,6 +98,8 @@ function RootNavigator() {
         />
       </Stack>
       <SplashOverlay ready={!booting && !initError} error={initError} onRetry={retryInit} />
+      <AppAlertHost />
+      <AppToastHost />
     </DrawerProvider>
   );
 }

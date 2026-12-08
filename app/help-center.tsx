@@ -1,9 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
-import { Alert, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button, GradientHeader } from '../components/ui';
+import { showAlert } from '../lib/feedback';
 import { useTheme } from '../lib/theme';
 
 const SUPPORT_EMAIL = 'careers@gojobsync.com';
@@ -92,7 +93,11 @@ export default function HelpCenterScreen() {
 
   const contactSupport = () => {
     Linking.openURL(`mailto:${SUPPORT_EMAIL}?subject=GoJobSync%20Help%20Request`).catch(() => {
-      Alert.alert('Email Support', `Please email us at ${SUPPORT_EMAIL}`);
+      showAlert({
+        type: 'info',
+        title: 'Email Support',
+        message: `Please email us at ${SUPPORT_EMAIL}`,
+      });
     });
   };
 

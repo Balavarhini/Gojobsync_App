@@ -1,7 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useState } from 'react';
 import {
-  Alert,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -15,6 +14,7 @@ import { Button, Field, GradientHeader, ScreenBackground } from '../components/u
 import { api, ApiError } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { getBiometricStatus, isBiometricLoginEnabled } from '../lib/biometrics';
+import { showAlert, showRequestErrorAlert, showToast } from '../lib/feedback';
 import { useTheme } from '../lib/theme';
 
 export default function Login() {
@@ -54,7 +54,13 @@ export default function Login() {
   }, [cooldown]);
 
   const submit = async () => {
-    if (!email || !password) return Alert.alert('Enter your email and password');
+    if (!email || !password) {
+      return showAlert({
+        type: 'warning',
+        title: 'Missing details',
+        message: 'Enter your email and password to sign in.',
+      });
+    }
     setBusy(true);
     try {
       const res = await login(email, password);
@@ -66,19 +72,29 @@ export default function Login() {
       router.back();
     } catch (e: any) {
       if (e instanceof ApiError && e.status === 403 && String(e.message).toLowerCase().includes('verify your email')) {
-        Alert.alert('Email Verification Required', e.message, [
-          { text: 'Cancel', style: 'cancel' },
-          {
-            text: 'Resend Verification Email',
-            onPress: () =>
-              router.push({
-                pathname: '/verify-email',
-                params: { status: 'pending', email: email.trim() },
-              }),
-          },
-        ]);
+        showAlert({
+          type: 'info',
+          title: 'Email verification required',
+          message: e.message,
+          primaryText: 'Resend verification email',
+          onPrimary: () =>
+            router.push({
+              pathname: '/verify-email',
+              params: { status: 'pending', email: email.trim() },
+            }),
+          secondaryText: 'Cancel',
+        });
+      } else if (e instanceof ApiError && (e.status === 401 || e.status === 400)) {
+        showAlert({
+          type: 'error',
+          title: 'Login failed',
+          message: 'The email or password is incorrect. Please try again.',
+          primaryText: 'Try again',
+          secondaryText: 'Forgot password?',
+          onSecondary: () => router.push('/forgot-password'),
+        });
       } else {
-        Alert.alert('Login failed', e.message);
+        showRequestErrorAlert(e, { title: 'Login failed', onRetry: submit });
       }
     } finally {
       setBusy(false);
@@ -88,14 +104,18 @@ export default function Login() {
   const submitOtp = async () => {
     if (!twoFactorState) return;
     if (!/^\d{6}$/.test(otp.trim())) {
-      return Alert.alert('Invalid code', 'Enter the 6-digit verification code sent to your email.');
+      return showAlert({
+        type: 'warning',
+        title: 'Invalid code',
+        message: 'Enter the 6-digit verification code sent to your email.',
+      });
     }
     setBusy(true);
     try {
       await verify2FA(twoFactorState.candidateId, otp);
       router.back();
     } catch (e: any) {
-      Alert.alert('Verification failed', e.message);
+      showRequestErrorAlert(e, { title: 'Verification failed', onRetry: submitOtp });
     } finally {
       setBusy(false);
     }
@@ -110,9 +130,13 @@ export default function Login() {
         body: { candidateId: twoFactorState.candidateId, action: 'resend' },
       });
       setCooldown(res.cooldownSeconds || 60);
-      Alert.alert('Code sent', `A new verification code was sent to ${twoFactorState.maskedEmail}.`);
+      showToast({
+        type: 'success',
+        title: 'Code sent',
+        message: `A new verification code was sent to ${twoFactorState.maskedEmail}.`,
+      });
     } catch (e: any) {
-      Alert.alert('Could not resend', e.message);
+      showRequestErrorAlert(e, { title: 'Could not resend', onRetry: resendOtp });
     } finally {
       setBusy(false);
     }
@@ -124,7 +148,7 @@ export default function Login() {
       await loginWithBiometrics();
       router.back();
     } catch (e: any) {
-      Alert.alert('Biometric login failed', e.message);
+      showRequestErrorAlert(e, { title: 'Biometric login failed' });
       setBioReady(false);
     } finally {
       setBusy(false);
@@ -137,140 +161,140 @@ export default function Login() {
         style={{ flex: 1, backgroundColor: 'transparent' }}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
-      <ScrollView
-        contentContainerStyle={{ flexGrow: 1, paddingBottom: spacing.xxxl }}
-        keyboardShouldPersistTaps="handled"
-      >
-        <GradientHeader style={{ paddingBottom: spacing.xxxl + 12 }}>
-          <Pressable
-            onPress={() => router.back()}
-            hitSlop={8}
-            style={styles.closeBtn}
-            accessibilityLabel="Close"
-          >
-            <Ionicons name="close" size={22} color="#FFFFFF" />
-          </Pressable>
-          <Text style={[typography.caption, { color: brand.lightBlue300, fontFamily: fontFamily.bold }]}>
-            GOJOBSYNC
-          </Text>
-          <Text style={[typography.display, { color: '#FFFFFF', marginTop: 4 }]}>
-            {twoFactorState ? 'Two-Factor Verification' : 'Welcome back'}
-          </Text>
-          <Text style={[typography.body, { color: brand.lightBlue100, marginTop: spacing.xs }]}>
-            {twoFactorState
-              ? `Enter the 6-digit code sent to ${twoFactorState.maskedEmail}`
-              : 'Log in to apply and track your applications.'}
-          </Text>
-        </GradientHeader>
-
-        <View
-          style={[
-            shadows.elevated,
-            {
-              backgroundColor: colors.surface,
-              marginHorizontal: spacing.lg,
-              marginTop: -24,
-              borderRadius: radius.lg,
-              borderWidth: 1,
-              borderColor: colors.border,
-              padding: spacing.xl,
-            },
-          ]}
+        <ScrollView
+          contentContainerStyle={{ flexGrow: 1, paddingBottom: spacing.xxxl }}
+          keyboardShouldPersistTaps="handled"
         >
-          {twoFactorState ? (
-            <>
-              <Field
-                label="6-Digit Verification Code"
-                value={otp}
-                onChangeText={setOtp}
-                keyboardType="number-pad"
-                maxLength={6}
-                placeholder="123456"
-              />
-              <View style={{ marginTop: spacing.sm, gap: spacing.md }}>
-                <Button title="Verify & Sign In" onPress={submitOtp} loading={busy} icon="shield-checkmark-outline" />
-                <Button
-                  title={cooldown > 0 ? `Resend code (${cooldown}s)` : 'Resend code'}
-                  variant="outline"
-                  disabled={cooldown > 0 || busy}
-                  onPress={resendOtp}
+          <GradientHeader style={{ paddingBottom: spacing.xxxl + 12 }}>
+            <Pressable
+              onPress={() => router.back()}
+              hitSlop={8}
+              style={styles.closeBtn}
+              accessibilityLabel="Close"
+            >
+              <Ionicons name="close" size={22} color="#FFFFFF" />
+            </Pressable>
+            <Text style={[typography.caption, { color: brand.lightBlue300, fontFamily: fontFamily.bold }]}>
+              GOJOBSYNC
+            </Text>
+            <Text style={[typography.display, { color: '#FFFFFF', marginTop: 4 }]}>
+              {twoFactorState ? 'Two-Factor Verification' : 'Welcome back'}
+            </Text>
+            <Text style={[typography.body, { color: brand.lightBlue100, marginTop: spacing.xs }]}>
+              {twoFactorState
+                ? `Enter the 6-digit code sent to ${twoFactorState.maskedEmail}`
+                : 'Log in to apply and track your applications.'}
+            </Text>
+          </GradientHeader>
+
+          <View
+            style={[
+              shadows.elevated,
+              {
+                backgroundColor: colors.surface,
+                marginHorizontal: spacing.lg,
+                marginTop: -24,
+                borderRadius: radius.lg,
+                borderWidth: 1,
+                borderColor: colors.border,
+                padding: spacing.xl,
+              },
+            ]}
+          >
+            {twoFactorState ? (
+              <>
+                <Field
+                  label="6-Digit Verification Code"
+                  value={otp}
+                  onChangeText={setOtp}
+                  keyboardType="number-pad"
+                  maxLength={6}
+                  placeholder="123456"
                 />
-                <Button
-                  title="Back to Email & Password"
-                  variant="lightBlueOutline"
-                  onPress={() => {
-                    setTwoFactorState(null);
-                    setOtp('');
-                  }}
-                />
-              </View>
-            </>
-          ) : (
-            <>
-              <Field
-                label="Email"
-                value={email}
-                onChangeText={setEmail}
-                autoCapitalize="none"
-                keyboardType="email-address"
-                autoComplete="email"
-                placeholder="you@example.com"
-              />
-              <Field
-                label="Password"
-                value={password}
-                onChangeText={setPassword}
-                secureTextEntry={!showPassword}
-                autoComplete="password"
-                placeholder="Enter your password"
-                rightElement={
-                  <Pressable
-                    onPress={() => setShowPassword((s) => !s)}
-                    hitSlop={8}
-                    style={styles.eyeBtn}
-                    accessibilityLabel={showPassword ? 'Hide password' : 'Show password'}
-                  >
-                    <Ionicons
-                      name={showPassword ? 'eye-off-outline' : 'eye-outline'}
-                      size={20}
-                      color={colors.textSecondary}
-                    />
-                  </Pressable>
-                }
-              />
-              <View style={{ alignItems: 'flex-end', marginTop: -4, marginBottom: spacing.xs }}>
-                <Pressable onPress={() => router.push('/forgot-password')} hitSlop={8}>
-                  <Text
-                    style={[
-                      typography.caption,
-                      { color: colors.primaryDark, fontFamily: fontFamily.semibold },
-                    ]}
-                  >
-                    Forgot Password?
-                  </Text>
-                </Pressable>
-              </View>
-              <View style={{ marginTop: spacing.sm, gap: spacing.md }}>
-                <Button title="Log in" onPress={submit} loading={busy} icon="log-in-outline" />
-                {bioReady ? (
+                <View style={{ marginTop: spacing.sm, gap: spacing.md }}>
+                  <Button title="Verify & Sign In" onPress={submitOtp} loading={busy} icon="shield-checkmark-outline" />
                   <Button
-                    title={`Sign in with ${bioLabel}`}
-                    variant="lightBlueOutline"
-                    icon="finger-print-outline"
-                    onPress={handleBiometricLogin}
-                    disabled={busy}
+                    title={cooldown > 0 ? `Resend code (${cooldown}s)` : 'Resend code'}
+                    variant="outline"
+                    disabled={cooldown > 0 || busy}
+                    onPress={resendOtp}
                   />
-                ) : null}
-                <Button
-                  title="Create a new account"
-                  variant="outline"
-                  onPress={() => router.replace('/register')}
+                  <Button
+                    title="Back to Email & Password"
+                    variant="lightBlueOutline"
+                    onPress={() => {
+                      setTwoFactorState(null);
+                      setOtp('');
+                    }}
+                  />
+                </View>
+              </>
+            ) : (
+              <>
+                <Field
+                  label="Email"
+                  value={email}
+                  onChangeText={setEmail}
+                  autoCapitalize="none"
+                  keyboardType="email-address"
+                  autoComplete="email"
+                  placeholder="you@example.com"
                 />
-              </View>
-            </>
-          )}
-        </View>
-      </ScrollView>
+                <Field
+                  label="Password"
+                  value={password}
+                  onChangeText={setPassword}
+                  secureTextEntry={!showPassword}
+                  autoComplete="password"
+                  placeholder="Enter your password"
+                  rightElement={
+                    <Pressable
+                      onPress={() => setShowPassword((s) => !s)}
+                      hitSlop={8}
+                      style={styles.eyeBtn}
+                      accessibilityLabel={showPassword ? 'Hide password' : 'Show password'}
+                    >
+                      <Ionicons
+                        name={showPassword ? 'eye-off-outline' : 'eye-outline'}
+                        size={20}
+                        color={colors.textSecondary}
+                      />
+                    </Pressable>
+                  }
+                />
+                <View style={{ alignItems: 'flex-end', marginTop: -4, marginBottom: spacing.xs }}>
+                  <Pressable onPress={() => router.push('/forgot-password')} hitSlop={8}>
+                    <Text
+                      style={[
+                        typography.caption,
+                        { color: colors.primaryDark, fontFamily: fontFamily.semibold },
+                      ]}
+                    >
+                      Forgot Password?
+                    </Text>
+                  </Pressable>
+                </View>
+                <View style={{ marginTop: spacing.sm, gap: spacing.md }}>
+                  <Button title="Log in" onPress={submit} loading={busy} icon="log-in-outline" />
+                  {bioReady ? (
+                    <Button
+                      title={`Sign in with ${bioLabel}`}
+                      variant="lightBlueOutline"
+                      icon="finger-print-outline"
+                      onPress={handleBiometricLogin}
+                      disabled={busy}
+                    />
+                  ) : null}
+                  <Button
+                    title="Create a new account"
+                    variant="outline"
+                    onPress={() => router.replace('/register')}
+                  />
+                </View>
+              </>
+            )}
+          </View>
+        </ScrollView>
       </KeyboardAvoidingView>
     </ScreenBackground>
   );

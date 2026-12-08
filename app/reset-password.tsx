@@ -2,7 +2,6 @@ import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import {
-  Alert,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -13,6 +12,7 @@ import {
 } from 'react-native';
 import { Button, Field, GradientHeader, ScreenBackground } from '../components/ui';
 import { api } from '../lib/api';
+import { showAlert, showRequestErrorAlert } from '../lib/feedback';
 import { useTheme } from '../lib/theme';
 
 export default function ResetPasswordScreen() {
@@ -30,18 +30,27 @@ export default function ResetPasswordScreen() {
 
   const submit = async () => {
     if (!token.trim()) {
-      Alert.alert('Missing token', 'Please paste the reset token from your email link.');
+      showAlert({
+        type: 'warning',
+        title: 'Missing token',
+        message: 'Please paste the reset token from your email link.',
+      });
       return;
     }
     if (newPassword.length < 8 || !/[A-Za-z]/.test(newPassword) || !/\d/.test(newPassword)) {
-      Alert.alert(
-        'Weak password',
-        'Password must be at least 8 characters and include at least 1 letter and 1 number.'
-      );
+      showAlert({
+        type: 'warning',
+        title: 'Weak password',
+        message: 'Password must be at least 8 characters and include at least 1 letter and 1 number.',
+      });
       return;
     }
     if (newPassword !== confirmPassword) {
-      Alert.alert('Mismatch', 'New password and confirm password do not match.');
+      showAlert({
+        type: 'warning',
+        title: 'Mismatch',
+        message: 'New password and confirm password do not match.',
+      });
       return;
     }
 
@@ -53,7 +62,11 @@ export default function ResetPasswordScreen() {
       });
       setDone(true);
     } catch (e: any) {
-      Alert.alert('Reset failed', e?.message || 'Unable to reset password. The link may have expired.');
+      showRequestErrorAlert(e, {
+        title: 'Reset failed',
+        fallbackMessage: 'Unable to reset password. The link may have expired.',
+        onRetry: submit,
+      });
     } finally {
       setBusy(false);
     }

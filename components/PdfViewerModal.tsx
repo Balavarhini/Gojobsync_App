@@ -2,7 +2,6 @@ import { Ionicons } from '@expo/vector-icons';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Linking,
   Modal,
   Platform,
@@ -16,6 +15,7 @@ import { WebView } from 'react-native-webview';
 
 const RNWebView = WebView as unknown as React.ComponentType<any>;
 import { api, API_URL } from '../lib/api';
+import { showAlert } from '../lib/feedback';
 import { useTheme } from '../lib/theme';
 import { Button } from './ui';
 
@@ -253,7 +253,11 @@ export function PdfViewerModal({ visible, onClose }: Props) {
     }
     const url = `${API_URL}/api/mobile/me/resume/file?download=1`;
     Linking.openURL(url).catch(() =>
-      Alert.alert('Download unavailable', 'Could not start PDF download on this device.')
+      showAlert({
+        type: 'error',
+        title: 'Download unavailable',
+        message: 'Could not start PDF download on this device.',
+      })
     );
   };
 

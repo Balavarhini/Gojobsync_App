@@ -3,7 +3,6 @@ import { useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Linking,
   Modal,
   Platform,
@@ -19,6 +18,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AuthGate, Button, Field, SectionHeader } from '../components/ui';
 import { api, loadToken, saveToken } from '../lib/api';
 import { useAuth } from '../lib/auth';
+import { showAlert, showRequestErrorAlert, showToast } from '../lib/feedback';
 import {
   BiometricStatus,
   disableBiometricLogin,
@@ -170,7 +170,7 @@ function SettingsBody() {
       await api('/api/mobile/me/settings', { method: 'PUT', body: patch });
     } catch (e: any) {
       setSettings(prev);
-      Alert.alert('Could not update setting', e.message);
+      showRequestErrorAlert(e, { title: 'Could not update setting' });
     }
   };
 
@@ -178,23 +178,38 @@ function SettingsBody() {
     if (!next) {
       await disableBiometricLogin();
       setBioEnabled(false);
-      Alert.alert('Biometric Login disabled');
+      showToast({ type: 'info', title: 'Biometric Login disabled' });
       return;
     }
     if (!bioStatus.available || !bioStatus.enrolled) {
-      return Alert.alert(
-        'Biometrics unavailable',
-        bioStatus.reason || 'Enable Fingerprint or Face ID in your device settings first.'
-      );
+      return showAlert({
+        type: 'warning',
+        title: 'Biometrics unavailable',
+        message: bioStatus.reason || 'Enable Fingerprint or Face ID in your device settings first.',
+      });
     }
     const token = await loadToken();
-    if (!token) return Alert.alert('Session required', 'Please log in again.');
+    if (!token) {
+      return showAlert({
+        type: 'warning',
+        title: 'Session required',
+        message: 'Please log in again.',
+      });
+    }
     const res = await enableBiometricLogin(token);
     if (!res.ok) {
-      return Alert.alert('Could not enable biometrics', res.error);
+      return showAlert({
+        type: 'error',
+        title: 'Could not enable biometrics',
+        message: res.error || 'Please try again.',
+      });
     }
     setBioEnabled(true);
-    Alert.alert('Biometric Login enabled ✓', `${bioStatus.label} is now active for sign-in.`);
+    showToast({
+      type: 'success',
+      title: 'Biometric Login enabled',
+      message: `${bioStatus.label} is now active for sign-in.`,
+    });
   };
 
   const toggle2FA = async (next: boolean) => {
@@ -209,7 +224,7 @@ function SettingsBody() {
         setTwoFactorCooldown(res.cooldownSeconds || 60);
         setTwoFactorModal('enable');
       } catch (e: any) {
-        Alert.alert('Could not start 2FA setup', e.message);
+        showRequestErrorAlert(e, { title: 'Could not start 2FA setup' });
       } finally {
         setTwoFactorBusy(false);
       }
@@ -221,7 +236,11 @@ function SettingsBody() {
 
   const confirmEnable2FA = async () => {
     if (!/^\d{6}$/.test(twoFactorOtp.trim())) {
-      return Alert.alert('Invalid code', 'Enter the 6-digit verification code sent to your email.');
+      return showAlert({
+        type: 'warning',
+        title: 'Invalid code',
+        message: 'Enter the 6-digit verification code sent to your email.',
+      });
     }
     setTwoFactorBusy(true);
     try {
@@ -232,16 +251,22 @@ function SettingsBody() {
       setTwoFactorEnabled(true);
       setTwoFactorModal(null);
       await refreshProfile();
-      Alert.alert('2FA Enabled ✓', res.message);
+      showAlert({ type: 'success', title: '2FA Enabled', message: res.message });
     } catch (e: any) {
-      Alert.alert('Verification failed', e.message);
+      showRequestErrorAlert(e, { title: 'Verification failed' });
     } finally {
       setTwoFactorBusy(false);
     }
   };
 
   const confirmDisable2FA = async () => {
-    if (!twoFactorPw) return Alert.alert('Password required', 'Enter your password to disable 2FA.');
+    if (!twoFactorPw) {
+      return showAlert({
+        type: 'warning',
+        title: 'Password required',
+        message: 'Enter your password to disable 2FA.',
+      });
+    }
     setTwoFactorBusy(true);
     try {
       const res = await api<{ message: string }>('/api/mobile/me/2fa', {
@@ -251,9 +276,9 @@ function SettingsBody() {
       setTwoFactorEnabled(false);
       setTwoFactorModal(null);
       await refreshProfile();
-      Alert.alert('2FA Disabled', res.message);
+      showAlert({ type: 'info', title: '2FA Disabled', message: res.message });
     } catch (e: any) {
-      Alert.alert('Could not disable 2FA', e.message);
+      showRequestErrorAlert(e, { title: 'Could not disable 2FA' });
     } finally {
       setTwoFactorBusy(false);
     }
@@ -263,13 +288,25 @@ function SettingsBody() {
     const clean = newEmail.trim().toLowerCase();
     const conf = confirmEmail.trim().toLowerCase();
     if (!clean || !EMAIL_RE.test(clean)) {
-      return Alert.alert('Invalid email', 'Please enter a valid new email address.');
+      return showAlert({
+        type: 'warning',
+        title: 'Invalid email',
+        message: 'Please enter a valid new email address.',
+      });
     }
     if (clean !== conf) {
-      return Alert.alert('Emails do not match', 'New email and confirmation email must match.');
+      return showAlert({
+        type: 'warning',
+        title: 'Emails do not match',
+        message: 'New email and confirmation email must match.',
+      });
     }
     if (clean === (candidate?.email || '').toLowerCase()) {
-      return Alert.alert('Same email', 'Enter a new email different from your current address.');
+      return showAlert({
+        type: 'warning',
+        title: 'Same email',
+        message: 'Enter a new email different from your current address.',
+      });
     }
     setEmailBusy(true);
     try {
@@ -278,13 +315,24 @@ function SettingsBody() {
         body: { action: 'send_otp', newEmail: clean },
       });
       if (res?.ok === false) {
-        return Alert.alert('Unable to send email', 'Unable to send verification email. Please try again.');
+        return showAlert({
+          type: 'error',
+          title: 'Unable to send email',
+          message: 'Unable to send verification email. Please try again.',
+        });
       }
       setEmailOtpSent(true);
       setEmailCooldown(res.cooldownSeconds || 60);
-      Alert.alert('Verification sent', res.message || 'Verification code sent successfully.');
+      showToast({
+        type: 'success',
+        title: 'Verification sent',
+        message: res.message || 'Verification code sent successfully.',
+      });
     } catch (e: any) {
-      Alert.alert('Unable to send email', e?.message || 'Unable to send verification email. Please try again.');
+      showRequestErrorAlert(e, {
+        title: 'Unable to send email',
+        fallbackMessage: 'Unable to send verification email. Please try again.',
+      });
     } finally {
       setEmailBusy(false);
     }
@@ -293,7 +341,11 @@ function SettingsBody() {
   const verifyEmailOtp = async () => {
     const clean = newEmail.trim().toLowerCase();
     if (!/^\d{6}$/.test(emailOtp.trim())) {
-      return Alert.alert('Invalid code', 'Enter the 6-digit verification code sent to your new email.');
+      return showAlert({
+        type: 'warning',
+        title: 'Invalid code',
+        message: 'Enter the 6-digit verification code sent to your new email.',
+      });
     }
     setEmailBusy(true);
     try {
@@ -311,9 +363,13 @@ function SettingsBody() {
       setConfirmEmail('');
       setEmailOtp('');
       setEmailOtpSent(false);
-      Alert.alert('Email updated ✓', res.message || 'Your email address has been successfully updated.');
+      showAlert({
+        type: 'success',
+        title: 'Email updated',
+        message: res.message || 'Your email address has been successfully updated.',
+      });
     } catch (e: any) {
-      Alert.alert('Verification failed', e.message);
+      showRequestErrorAlert(e, { title: 'Verification failed' });
     } finally {
       setEmailBusy(false);
     }
@@ -327,10 +383,14 @@ function SettingsBody() {
 
   const contactSupport = () => {
     Linking.openURL(`mailto:${SUPPORT_EMAIL}?subject=GoJobSync%20Support%20Request`).catch(() => {
-      Alert.alert('Contact Support', `Email us at ${SUPPORT_EMAIL}`, [
-        { text: 'Cancel', style: 'cancel' },
-        { text: 'Copy / Share Email', onPress: () => Share.share({ message: SUPPORT_EMAIL }) },
-      ]);
+      showAlert({
+        type: 'info',
+        title: 'Contact Support',
+        message: `Email us at ${SUPPORT_EMAIL}`,
+        primaryText: 'Copy / Share Email',
+        onPrimary: () => Share.share({ message: SUPPORT_EMAIL }),
+        secondaryText: 'Cancel',
+      });
     });
   };
 
@@ -442,17 +502,17 @@ function SettingsBody() {
             icon="log-out-outline"
             label={t('settings.logout')}
             onPress={() =>
-              Alert.alert('Log out?', 'You can sign back in anytime.', [
-                { text: 'Cancel', style: 'cancel' },
-                {
-                  text: 'Log out',
-                  style: 'destructive',
-                  onPress: async () => {
-                    await logout();
-                    router.replace('/');
-                  },
+              showAlert({
+                type: 'warning',
+                title: 'Log out?',
+                message: 'You can sign back in anytime.',
+                primaryText: 'Log out',
+                onPrimary: async () => {
+                  await logout();
+                  router.replace('/');
                 },
-              ])
+                secondaryText: 'Cancel',
+              })
             }
             last
           />

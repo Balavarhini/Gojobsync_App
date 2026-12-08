@@ -2,7 +2,7 @@ import React, { useRef } from 'react';
 import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import { Job } from '../lib/api';
+import { formatSalaryDisplay, Job } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { useTheme } from '../lib/theme';
 import { Avatar } from './Avatar';
@@ -107,7 +107,7 @@ export default function JobCard({ job }: { job: Job }) {
 
         <View style={[styles.metaRow, { marginTop: spacing.md }]}>
           <Meta icon="location-outline" text={job.location} />
-          <Meta icon="cash-outline" text={job.salaryRange} />
+          <Meta icon="cash-outline" text={formatSalaryDisplay(job.salaryRange)} />
           <Meta icon="briefcase-outline" text={job.experience} />
           {job.industry ? <Meta icon="business-outline" text={job.industry} /> : null}
         </View>

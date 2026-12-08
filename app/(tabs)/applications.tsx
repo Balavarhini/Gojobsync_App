@@ -1,10 +1,11 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useCallback, useMemo, useState } from 'react';
-import { Alert, FlatList, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { FlatList, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { AuthGate, Avatar, Badge, BadgeTone, Empty, ErrorBox, ScreenBackground, SkeletonCard } from '../../components/ui';
 import { api, Application } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
+import { showAlert, showRequestErrorAlert, showToast } from '../../lib/feedback';
 import { useTheme } from '../../lib/theme';
 
 const STATUS_TABS = [
@@ -57,22 +58,33 @@ function List() {
   useFocusEffect(useCallback(() => { load(); }, [load]));
 
   const withdraw = (a: Application) =>
-    Alert.alert('Withdraw application?', 'You can only withdraw while it is still new.', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Withdraw',
-        style: 'destructive',
-        onPress: async () => {
-          try {
-            await api(`/api/mobile/applications?id=${a.id}`, { method: 'DELETE' });
-            await load();
-            refreshLists();
-          } catch (e: any) {
-            Alert.alert('Could not withdraw', e.message);
-          }
-        },
+    showAlert({
+      type: 'warning',
+      title: 'Withdraw application?',
+      message: 'You can only withdraw while it is still new.',
+      primaryText: 'Withdraw',
+      onPrimary: async () => {
+        try {
+          await api(`/api/mobile/applications?id=${a.id}`, { method: 'DELETE' });
+          await load();
+          refreshLists();
+          showToast({ type: 'success', title: 'Application withdrawn' });
+        } catch (e: any) {
+          showRequestErrorAlert(e, { title: 'Could not withdraw' });
+        }
       },
-    ]);
+      secondaryText: 'Cancel',
+    });
+
+  const stats = useMemo(() => {
+    const list = apps || [];
+    return {
+      applied: list.length,
+      shortlisted: list.filter((a) => /shortlist/i.test(a.status)).length,
+      interviews: list.filter((a) => /interview/i.test(a.status)).length,
+      profileViews: 0,
+    };
+  }, [apps]);
 
   const filtered = useMemo(() => {
     if (!apps) return [];
@@ -95,6 +107,59 @@ function List() {
 
   return (
     <View style={{ flex: 1, backgroundColor: 'transparent' }}>
+      <View style={styles.statsRow}>
+        {[
+          {
+            key: 'applied',
+            label: 'Applied',
+            value: stats.applied,
+            icon: 'paper-plane-outline' as const,
+            targetTab: 'All' as const,
+          },
+          {
+            key: 'shortlisted',
+            label: 'Shortlisted',
+            value: stats.shortlisted,
+            icon: 'star-outline' as const,
+            targetTab: 'Shortlisted' as const,
+          },
+          {
+            key: 'interviews',
+            label: 'Interviews',
+            value: stats.interviews,
+            icon: 'videocam-outline' as const,
+            targetTab: 'Interview' as const,
+          },
+          {
+            key: 'views',
+            label: 'Profile views',
+            value: stats.profileViews,
+            icon: 'eye-outline' as const,
+            targetTab: null,
+          },
+        ].map((item) => {
+          const isActive = item.targetTab !== null && tab === item.targetTab;
+          return (
+            <Pressable
+              key={item.key}
+              onPress={() => {
+                if (item.targetTab) setTab(item.targetTab);
+              }}
+              style={[
+                styles.statCard,
+                isActive && { borderWidth: 1.5, borderColor: '#98E8DE' },
+              ]}
+            >
+              <Ionicons name={item.icon} size={18} color="#1F3266" />
+              <Text style={styles.statValue}>{item.value}</Text>
+              <Text style={styles.statLabel} numberOfLines={1}>
+                {item.label}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
+
       <View
         style={{
           backgroundColor: colors.tabBar,
@@ -276,6 +341,40 @@ const styles = StyleSheet.create({
     minHeight: 44,
     justifyContent: 'center',
     alignItems: 'center',
+  },
+  statsRow: {
+    flexDirection: 'row',
+    gap: 8,
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    paddingBottom: 10,
+  },
+  statCard: {
+    flex: 1,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 14,
+    paddingVertical: 10,
+    paddingHorizontal: 6,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#0F1C3C',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.06,
+    shadowRadius: 8,
+    elevation: 2,
+  },
+  statValue: {
+    fontFamily: 'Inter_800ExtraBold',
+    fontSize: 20,
+    color: '#1F3266',
+    marginTop: 4,
+  },
+  statLabel: {
+    fontFamily: 'Inter_500Medium',
+    fontSize: 11,
+    color: '#5B6475',
+    marginTop: 2,
+    textAlign: 'center',
   },
 });
 

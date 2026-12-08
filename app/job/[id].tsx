@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Linking, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Linking, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
@@ -15,6 +15,7 @@ import {
 } from '../../components/ui';
 import { api, ApiError, Job } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
+import { showAlert, showRequestErrorAlert, showToast } from '../../lib/feedback';
 import { useTheme } from '../../lib/theme';
 
 export default function JobDetail() {
@@ -60,14 +61,14 @@ export default function JobDetail() {
       return false;
     }
     if (!profileComplete) {
-      Alert.alert(
-        'Complete your profile',
-        'Add location, skills, experience, notice period and expected salary before applying.',
-        [
-          { text: 'Later', style: 'cancel' },
-          { text: 'Open profile', onPress: () => router.push('/profile') },
-        ]
-      );
+      showAlert({
+        type: 'info',
+        title: 'Complete your profile',
+        message: 'Add location, skills, experience, notice period and expected salary before applying.',
+        primaryText: 'Open profile',
+        onPrimary: () => router.push('/profile'),
+        secondaryText: 'Later',
+      });
       return false;
     }
     return true;
@@ -78,12 +79,23 @@ export default function JobDetail() {
     setBusy(true);
     try {
       await apply(job.id);
-      Alert.alert('Applied ✓', 'Your application was sent. Track it in the Applications tab.');
+      showAlert({
+        type: 'success',
+        title: 'Application sent!',
+        message: `Your application was sent to ${company}. Track it in the Applications tab.`,
+        primaryText: 'View my applications',
+        onPrimary: () => router.push('/(tabs)/applications'),
+        secondaryText: 'Keep browsing',
+      });
     } catch (e) {
       if (e instanceof ApiError && e.status === 409) {
-        Alert.alert('Already applied', 'You have already applied for this job.');
+        showAlert({
+          type: 'info',
+          title: 'Already applied',
+          message: 'You have already applied for this job.',
+        });
       } else {
-        Alert.alert('Could not apply', (e as Error).message);
+        showRequestErrorAlert(e, { title: 'Could not apply', onRetry: doApply });
       }
     } finally {
       setBusy(false);
@@ -93,15 +105,27 @@ export default function JobDetail() {
   const doExternal = async () => {
     if (!job.applyUrl) return;
     if (candidate && profileComplete && !applied) apply(job.id).catch(() => {}); // track it, like the website does
-    Linking.openURL(job.applyUrl).catch(() => Alert.alert('Could not open the link'));
+    Linking.openURL(job.applyUrl).catch(() =>
+      showAlert({
+        type: 'error',
+        title: 'Could not open link',
+        message: 'Please try opening the job link again.',
+      })
+    );
   };
 
   const onSave = async () => {
     if (!candidate) return router.push('/login');
+    const willSave = !saved;
     try {
       await toggleSave(job.id);
+      showToast({
+        type: 'success',
+        title: willSave ? 'Job saved' : 'Removed from saved',
+        message: willSave ? `${job.title} added to Saved Jobs.` : undefined,
+      });
     } catch (e: any) {
-      Alert.alert('Error', e.message);
+      showRequestErrorAlert(e, { title: 'Could not update saved jobs', onRetry: onSave });
     }
   };
 

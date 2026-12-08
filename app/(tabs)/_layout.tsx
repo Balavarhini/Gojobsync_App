@@ -12,10 +12,7 @@ type IoniconName = keyof typeof Ionicons.glyphMap;
 function TabIcon({
   activeName,
   inactiveName,
-  color,
-  size,
   focused,
-  indicatorColor,
 }: {
   activeName: IoniconName;
   inactiveName: IoniconName;
@@ -25,14 +22,11 @@ function TabIcon({
   indicatorColor: string;
 }) {
   return (
-    <View style={styles.iconWrap}>
-      {focused ? (
-        <View style={[styles.indicator, { backgroundColor: indicatorColor }]} />
-      ) : null}
+    <View style={[styles.iconWrap, focused ? styles.activePill : null]}>
       <Ionicons
         name={focused ? activeName : inactiveName}
-        size={size}
-        color={typeof color === 'string' ? color : undefined}
+        size={22}
+        color={focused ? '#1F3266' : '#8A93A3'}
       />
     </View>
   );
@@ -47,7 +41,7 @@ export default function TabsLayout() {
 
   const makeIcon =
     (activeName: IoniconName, inactiveName: IoniconName) =>
-    ({ color, size, focused }: { color: ColorValue; size: number; focused: boolean }) =>
+      ({ color, size, focused }: { color: ColorValue; size: number; focused: boolean }) =>
       (
         <TabIcon
           activeName={activeName}
@@ -63,11 +57,22 @@ export default function TabsLayout() {
     <Tabs
       screenOptions={{
         sceneStyle: { backgroundColor: 'transparent' },
-        tabBarActiveTintColor: colors.tabActive,
-        tabBarInactiveTintColor: colors.tabInactive,
+        tabBarActiveTintColor: '#1F3266',
+        tabBarInactiveTintColor: '#8A93A3',
+        tabBarAllowFontScaling: false,
+        tabBarItemStyle: {
+          paddingHorizontal: 0,
+        },
+        tabBarIconStyle: {
+          width: 48,
+          height: 30,
+          marginTop: 2,
+        },
         tabBarLabelStyle: {
-          fontFamily: fontFamily.semibold,
+          fontFamily: fontFamily.bold,
           fontSize: 11,
+          lineHeight: 14,
+          marginTop: 2,
           marginBottom: 4,
         },
         tabBarStyle: [
@@ -76,9 +81,9 @@ export default function TabsLayout() {
             backgroundColor: colors.tabBar,
             borderTopWidth: 1,
             borderTopColor: colors.tabBorder,
-            height: 60 + insets.bottom,
+            height: 66 + insets.bottom,
             paddingBottom: insets.bottom,
-            paddingTop: 4,
+            paddingTop: 6,
           },
         ],
         headerStyle: { backgroundColor: colors.tabBar },
@@ -103,6 +108,14 @@ export default function TabsLayout() {
     >
       <Tabs.Screen
         name="index"
+        options={{
+          title: 'Home',
+          headerShown: false,
+          tabBarIcon: makeIcon('home', 'home-outline'),
+        }}
+      />
+      <Tabs.Screen
+        name="jobs"
         options={{
           title: t('tabs.jobs'),
           headerShown: false,
@@ -146,17 +159,14 @@ export default function TabsLayout() {
 
 const styles = StyleSheet.create({
   iconWrap: {
+    width: 48,
+    height: 30,
+    borderRadius: 15,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingTop: 4,
-    width: 44,
   },
-  indicator: {
-    position: 'absolute',
-    top: -4,
-    width: 24,
-    height: 3,
-    borderRadius: 999,
+  activePill: {
+    backgroundColor: '#98E8DE',
   },
   menuHeaderBtn: {
     width: 44,

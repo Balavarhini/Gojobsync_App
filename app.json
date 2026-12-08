@@ -19,7 +19,7 @@
       "package": "com.thejobsync.jobseeker",
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#0E7C86"
+        "backgroundColor": "#98E8DE"
       }
     },
     "plugins": [

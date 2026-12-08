@@ -2,7 +2,6 @@ import { Ionicons } from '@expo/vector-icons';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   FlatList,
   KeyboardAvoidingView,
   Platform,
@@ -17,6 +16,7 @@ import { AiCareerChat } from '../../components/AiCareerChat';
 import { AuthGate, Avatar, Empty, ErrorBox, ScreenBackground } from '../../components/ui';
 import { api, Message } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
+import { showRequestErrorAlert } from '../../lib/feedback';
 import { useTheme } from '../../lib/theme';
 
 type ParsedJobAlert = {
@@ -103,7 +103,7 @@ function Chat() {
       setText('');
       await load();
     } catch (e: any) {
-      Alert.alert('Could not send', e.message);
+      showRequestErrorAlert(e, { title: 'Could not send', onRetry: send });
     } finally {
       setSending(false);
     }

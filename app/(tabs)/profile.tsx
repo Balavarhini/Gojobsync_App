@@ -5,7 +5,6 @@ import { useRouter } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Image,
   Linking,
   Modal,
@@ -52,6 +51,7 @@ import {
   uploadWithProgress,
 } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
+import { showAlert, showRequestErrorAlert, showToast } from '../../lib/feedback';
 import { useI18n } from '../../lib/i18n';
 import {
   calculateProfileCompletion,
@@ -225,22 +225,21 @@ function ProfileForm() {
   }, [candidate, editingSection]);
 
   const showSuccessToast = (msg: string) => {
-    setToastMsg(msg);
-    setTimeout(() => setToastMsg((curr) => (curr === msg ? null : curr)), 2600);
+    showToast({ type: 'success', title: msg.replace(/\s*✓$/, '') });
   };
 
   const cancelSectionEdit = () => {
-    Alert.alert('Discard changes?', 'Any unsaved edits in this section will be reverted.', [
-      { text: 'Keep editing', style: 'cancel' },
-      {
-        text: 'Discard',
-        style: 'destructive',
-        onPress: () => {
-          syncFromCandidate();
-          setEditingSection(null);
-        },
+    showAlert({
+      type: 'warning',
+      title: 'Discard changes?',
+      message: 'Any unsaved edits in this section will be reverted.',
+      primaryText: 'Discard',
+      onPrimary: () => {
+        syncFromCandidate();
+        setEditingSection(null);
       },
-    ]);
+      secondaryText: 'Keep editing',
+    });
   };
 
   const completion = useMemo(() => calculateProfileCompletion(candidate), [candidate]);
@@ -285,7 +284,11 @@ function ProfileForm() {
   const pickAndUploadPhoto = async () => {
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!perm.granted) {
-      return Alert.alert('Permission needed', 'Allow photo library access to upload a profile photo.');
+      return showAlert({
+        type: 'warning',
+        title: 'Permission needed',
+        message: 'Allow photo library access to upload a profile photo.',
+      });
     }
     const res = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ['images'],
@@ -297,10 +300,18 @@ function ProfileForm() {
     const asset = res.assets[0];
     const ext = (asset.fileName || asset.uri).split('.').pop()?.toLowerCase() || 'jpg';
     if (!['jpg', 'jpeg', 'png', 'webp'].includes(ext)) {
-      return Alert.alert('Unsupported format', 'Please choose a JPG, JPEG, PNG, or WEBP image.');
+      return showAlert({
+        type: 'warning',
+        title: 'Unsupported format',
+        message: 'Please choose a JPG, JPEG, PNG, or WEBP image.',
+      });
     }
     if (asset.fileSize && asset.fileSize > MAX_BYTES) {
-      return Alert.alert('File too large', 'Profile photo must be 5 MB or less.');
+      return showAlert({
+        type: 'warning',
+        title: 'File too large',
+        message: 'Profile photo must be 5 MB or less.',
+      });
     }
 
     setPhotoBusy(true);
@@ -313,33 +324,34 @@ function ProfileForm() {
       } as any);
       await uploadWithProgress('/api/mobile/me/photo', form);
       await saveProfile({});
-      Alert.alert('Photo updated ✓');
+      showToast({ type: 'success', title: 'Photo updated' });
     } catch (e: any) {
-      Alert.alert('Photo upload failed', e.message);
+      showRequestErrorAlert(e, { title: 'Photo upload failed' });
     } finally {
       setPhotoBusy(false);
     }
   };
 
   const removePhoto = () => {
-    Alert.alert('Remove photo?', 'Your avatar will revert to your initials.', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Remove',
-        style: 'destructive',
-        onPress: async () => {
-          setPhotoBusy(true);
-          try {
-            await api('/api/mobile/me/photo', { method: 'DELETE' });
-            await saveProfile({});
-          } catch (e: any) {
-            Alert.alert('Could not remove photo', e.message);
-          } finally {
-            setPhotoBusy(false);
-          }
-        },
+    showAlert({
+      type: 'warning',
+      title: 'Remove photo?',
+      message: 'Your avatar will revert to your initials.',
+      primaryText: 'Remove',
+      onPrimary: async () => {
+        setPhotoBusy(true);
+        try {
+          await api('/api/mobile/me/photo', { method: 'DELETE' });
+          await saveProfile({});
+          showToast({ type: 'success', title: 'Photo removed' });
+        } catch (e: any) {
+          showRequestErrorAlert(e, { title: 'Could not remove photo' });
+        } finally {
+          setPhotoBusy(false);
+        }
       },
-    ]);
+      secondaryText: 'Cancel',
+    });
   };
 
   const pickAndUploadResume = async () => {
@@ -354,13 +366,18 @@ function ProfileForm() {
     const mimeLower = (file.mimeType || '').toLowerCase();
     const isPdfMime = !mimeLower || mimeLower === 'application/pdf' || mimeLower === 'application/x-pdf';
     if (ext !== 'pdf' || !isPdfMime) {
-      return Alert.alert(
-        'PDF files only',
-        'Only PDF (.pdf) resumes are allowed. DOC, DOCX, and image files are not accepted.'
-      );
+      return showAlert({
+        type: 'warning',
+        title: 'PDF files only',
+        message: 'Only PDF (.pdf) resumes are allowed. DOC, DOCX, and image files are not accepted.',
+      });
     }
     if (file.size && file.size > MAX_BYTES) {
-      return Alert.alert('File too large', 'Resume file size must be 5 MB or less.');
+      return showAlert({
+        type: 'warning',
+        title: 'File too large',
+        message: 'Resume file size must be 5 MB or less.',
+      });
     }
 
     setResumeBusy(true);
@@ -380,34 +397,34 @@ function ProfileForm() {
       await refreshProfile();
       setExtraction(data.extractedData);
       setReviewOpen(true);
-      showSuccessToast('Resume uploaded ✓');
+      showSuccessToast('Resume uploaded');
     } catch (e: any) {
-      Alert.alert('Resume upload failed', e.message);
+      showRequestErrorAlert(e, { title: 'Resume upload failed' });
     } finally {
       setResumeBusy(false);
     }
   };
 
   const removeResume = () => {
-    Alert.alert('Remove resume?', 'This will delete your uploaded resume.', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Remove',
-        style: 'destructive',
-        onPress: async () => {
-          setResumeBusy(true);
-          try {
-            await api('/api/mobile/me/resume', { method: 'DELETE' });
-            await refreshProfile();
-            showSuccessToast('Resume deleted ✓');
-          } catch (e: any) {
-            Alert.alert('Could not remove resume', e.message);
-          } finally {
-            setResumeBusy(false);
-          }
-        },
+    showAlert({
+      type: 'warning',
+      title: 'Remove resume?',
+      message: 'This will delete your uploaded resume.',
+      primaryText: 'Remove',
+      onPrimary: async () => {
+        setResumeBusy(true);
+        try {
+          await api('/api/mobile/me/resume', { method: 'DELETE' });
+          await refreshProfile();
+          showSuccessToast('Resume deleted');
+        } catch (e: any) {
+          showRequestErrorAlert(e, { title: 'Could not remove resume' });
+        } finally {
+          setResumeBusy(false);
+        }
       },
-    ]);
+      secondaryText: 'Cancel',
+    });
   };
 
   const previewOrDownloadResume = async (mode: 'preview' | 'download') => {
@@ -417,27 +434,32 @@ function ProfileForm() {
       }>('/api/mobile/me/resume');
       const r = res?.resume;
       if (!r) {
-        Alert.alert('No resume found', 'Please upload a resume first.');
+        showAlert({
+          type: 'info',
+          title: 'No resume found',
+          message: 'Please upload a resume first.',
+        });
         return;
       }
       if (mode === 'preview') {
-        Alert.alert(
-          'Main Resume Preview',
-          `File: ${r.fileName || 'Resume'}\nType: ${r.fileType || 'PDF'}\nSize: ${formatBytes(r.fileSize)}\nUploaded: ${r.uploadedAt ? new Date(r.uploadedAt).toLocaleDateString() : 'Recently'
-          }`
-        );
+        showAlert({
+          type: 'info',
+          title: 'Main Resume Preview',
+          message: `File: ${r.fileName || 'Resume'}\nType: ${r.fileType || 'PDF'}\nSize: ${formatBytes(r.fileSize)}\nUploaded: ${r.uploadedAt ? new Date(r.uploadedAt).toLocaleDateString() : 'Recently'}`,
+        });
       } else {
         if (r.storageKey && r.storageKey.startsWith('http')) {
           await Linking.openURL(r.storageKey);
         } else {
-          Alert.alert(
-            'Resume Ready',
-            `${r.fileName || 'Resume'} (${r.fileType || 'PDF'}, ${formatBytes(r.fileSize)}) is stored securely on your GoJobSync profile.`
-          );
+          showAlert({
+            type: 'info',
+            title: 'Resume Ready',
+            message: `${r.fileName || 'Resume'} (${r.fileType || 'PDF'}, ${formatBytes(r.fileSize)}) is stored securely on your GoJobSync profile.`,
+          });
         }
       }
     } catch (e: any) {
-      Alert.alert('Resume unavailable', e?.message || 'Could not load resume.');
+      showRequestErrorAlert(e, { title: 'Resume unavailable', fallbackMessage: 'Could not load resume.' });
     }
   };
 
@@ -568,10 +590,20 @@ function ProfileForm() {
 
   const persistChanges = async (overrides: Record<string, unknown> = {}) => {
     if (!name.trim() || !phone.trim()) {
-      return Alert.alert('Required fields', 'Full name and mobile number are required.');
+      return showAlert({
+        type: 'warning',
+        title: 'Required fields',
+        message: 'Full name and mobile number are required.',
+      });
     }
     const postalErr = validatePostalCode(country, postalCode);
-    if (postalErr) return Alert.alert('Invalid postal code', postalErr);
+    if (postalErr) {
+      return showAlert({
+        type: 'warning',
+        title: 'Invalid postal code',
+        message: postalErr,
+      });
+    }
 
     setSaving(true);
     try {
@@ -631,9 +663,9 @@ function ProfileForm() {
         ...overrides,
       });
       setEditingSection(null);
-      showSuccessToast('Profile updated ✓');
+      showSuccessToast('Profile updated');
     } catch (e: any) {
-      Alert.alert('Could not save', e.message);
+      showRequestErrorAlert(e, { title: 'Could not save', onRetry: () => persistChanges(overrides) });
     } finally {
       setSaving(false);
     }
@@ -1513,10 +1545,14 @@ function ProfileForm() {
           variant="danger"
           icon="log-out-outline"
           onPress={() =>
-            Alert.alert('Log out?', '', [
-              { text: 'Cancel', style: 'cancel' },
-              { text: 'Log out', style: 'destructive', onPress: logout },
-            ])
+            showAlert({
+              type: 'warning',
+              title: 'Log out?',
+              message: 'You can sign back in anytime.',
+              primaryText: 'Log out',
+              onPrimary: logout,
+              secondaryText: 'Cancel',
+            })
           }
         />
       </View>

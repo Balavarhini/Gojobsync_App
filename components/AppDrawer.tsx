@@ -2,7 +2,6 @@ import { Ionicons } from '@expo/vector-icons';
 import { usePathname, useRouter } from 'expo-router';
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import {
-  Alert,
   Animated,
   AppState,
   Dimensions,
@@ -19,6 +18,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api, API_URL, ApiError, CandidatePackage } from '../lib/api';
 import { useAuth } from '../lib/auth';
+import { showAlert, showRequestErrorAlert } from '../lib/feedback';
 import {
   CAREER_PACKAGE_CATALOG,
   CAREER_TOOLS,
@@ -180,14 +180,18 @@ function DrawerContent({
       const res = await api<{ ok: boolean; path: string }>(`/api/mobile/me/career-tools/${tool.key}`);
       onClose();
       openAuthenticatedCareerPath(res.path || tool.path).catch(() =>
-        Alert.alert('Could not open page', 'Please try again from your browser.')
+        showAlert({
+          type: 'error',
+          title: 'Could not open page',
+          message: 'Please try again from your browser.',
+        })
       );
     } catch (e) {
       if (e instanceof ApiError && e.status === 403) {
         refreshProfile().catch(() => { });
         openLockedModalForTool(tool);
       } else {
-        Alert.alert('Unavailable', (e as Error).message);
+        showRequestErrorAlert(e, { title: 'Unavailable' });
       }
     }
   };
@@ -195,10 +199,14 @@ function DrawerContent({
   const contactSupport = () => {
     onClose();
     Linking.openURL(`mailto:${SUPPORT_EMAIL}?subject=GoJobSync%20Support%20Request`).catch(() => {
-      Alert.alert('Contact Support', `Email us at ${SUPPORT_EMAIL}`, [
-        { text: 'Cancel', style: 'cancel' },
-        { text: 'Copy / Share Email', onPress: () => Share.share({ message: SUPPORT_EMAIL }) },
-      ]);
+      showAlert({
+        type: 'info',
+        title: 'Contact Support',
+        message: `Email us at ${SUPPORT_EMAIL}`,
+        primaryText: 'Copy / Share Email',
+        onPrimary: () => Share.share({ message: SUPPORT_EMAIL }),
+        secondaryText: 'Cancel',
+      });
     });
   };
 
@@ -379,10 +387,14 @@ function DrawerContent({
               danger
               onPress={() => {
                 onClose();
-                Alert.alert('Log out?', 'You can sign back in anytime.', [
-                  { text: 'Cancel', style: 'cancel' },
-                  { text: 'Log out', style: 'destructive', onPress: logout },
-                ]);
+                showAlert({
+                  type: 'warning',
+                  title: 'Log out?',
+                  message: 'You can sign back in anytime.',
+                  primaryText: 'Log out',
+                  onPrimary: logout,
+                  secondaryText: 'Cancel',
+                });
               }}
             />
           ) : (
@@ -570,7 +582,11 @@ function DrawerContent({
                     setSelectedPkg(null);
                     if (pkg.purchased && pkg.item.key === 'portfolio_generator') {
                       openAuthenticatedCareerPath('/careers/portfolio').catch(() =>
-                        Alert.alert('Unavailable', 'Could not open Portfolio Generator.')
+                        showAlert({
+                          type: 'error',
+                          title: 'Unavailable',
+                          message: 'Could not open Portfolio Generator.',
+                        })
                       );
                       return;
                     }
@@ -609,7 +625,11 @@ function DrawerContent({
           const title = checkoutPkg?.item.title || 'Package';
           setCheckoutPkg(null);
           await refreshProfile().catch(() => {});
-          Alert.alert('Purchase Confirmed ✓', `${title} is now active in your account.`);
+          showAlert({
+            type: 'success',
+            title: 'Purchase Confirmed',
+            message: `${title} is now active in your account.`,
+          });
         }}
       />
     </View>
