@@ -1,18 +1,17 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { Platform, useColorScheme } from 'react-native';
-import * as SecureStore from 'expo-secure-store';
+import { getItem, saveItem, STORAGE_KEYS } from './secureStorage';
 
 export type ThemePreference = 'system' | 'light' | 'dark';
-const THEME_KEY = 'jobsync_theme_pref';
 
 type ThemePrefCtx = {
   preference: ThemePreference;
-  setPreference: (p: ThemePreference) => void;
+  setPreference: (p: ThemePreference) => Promise<void>;
 };
 
 const ThemePreferenceContext = createContext<ThemePrefCtx>({
   preference: 'system',
-  setPreference: () => { },
+  setPreference: async () => { },
 });
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
@@ -20,27 +19,35 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (Platform.OS === 'web' && typeof window !== 'undefined') {
-      const saved = window.localStorage.getItem(THEME_KEY);
+      const saved = window.localStorage.getItem(STORAGE_KEYS.THEME);
       if (saved === 'light' || saved === 'dark' || saved === 'system') {
         setPreferenceState(saved);
       }
     } else {
-      SecureStore.getItemAsync(THEME_KEY)
+      getItem(STORAGE_KEYS.THEME)
         .then((saved) => {
           if (saved === 'light' || saved === 'dark' || saved === 'system') {
             setPreferenceState(saved);
           }
         })
-        .catch(() => { });
+        .catch((error) => {
+          console.error('Could not load the saved theme preference.', error);
+        });
     }
   }, []);
 
-  const setPreference = (p: ThemePreference) => {
+  const setPreference = async (p: ThemePreference) => {
+    const previous = preference;
     setPreferenceState(p);
-    if (Platform.OS === 'web' && typeof window !== 'undefined') {
-      window.localStorage.setItem(THEME_KEY, p);
-    } else {
-      SecureStore.setItemAsync(THEME_KEY, p).catch(() => { });
+    try {
+      if (Platform.OS === 'web' && typeof window !== 'undefined') {
+        window.localStorage.setItem(STORAGE_KEYS.THEME, p);
+      } else {
+        await saveItem(STORAGE_KEYS.THEME, p);
+      }
+    } catch (error) {
+      setPreferenceState(previous);
+      throw error;
     }
   };
 
@@ -223,6 +230,9 @@ export type ThemeColors = {
   error: string;
   dangerBg: string;
   dangerText: string;
+  careerTipStart: string;
+  careerTipEnd: string;
+  careerTipText: string;
 };
 
 export const darkColors: ThemeColors = {
@@ -230,51 +240,51 @@ export const darkColors: ThemeColors = {
   navy700: '#0E1C43',
   navy500: '#132C54',
   lightBlue500: '#057B95',
-  lightBlue300: '#DFF3F6',
-  lightBlue100: '#E0F4F8',
-  bgTop: '#071F45',
-  bgBottom: '#0E1C43',
-  card: '#132C54',
-  cardBorder: '#1E365C',
-  tabBar: '#071F45',
-  tabBorder: '#1E365C',
-  icon: '#E0F4F8',
-  tabActive: '#057B95',
+  lightBlue300: '#98E8DE',
+  lightBlue100: '#98E8DE',
+  bgTop: '#0F172A',
+  bgBottom: '#0F172A',
+  card: '#1E293B',
+  cardBorder: '#334155',
+  tabBar: '#1E293B',
+  tabBorder: '#334155',
+  icon: '#98E8DE',
+  tabActive: '#98E8DE',
   tabInactive: '#94A3B8',
   placeholder: '#94A3B8',
-  primaryButtonBg: '#057B95',
-  primaryButtonText: '#FFFFFF',
-  primaryButtonPressed: '#04667C',
-  inputBg: '#0E1C43',
-  inputBorder: '#1E365C',
-  inputFocusBorder: '#057B95',
-  emptyCircle: '#132C54',
-  softBlue: '#132C54',
-  lightNavy: '#1E365C',
-  teal: '#057B95',
-  tealText: '#E0F4F8',
-  tealTint: '#132C54',
-  lightTeal: '#132C54',
-  skeleton: '#1E365C',
-  background: '#071F45',
-  surface: '#132C54',
-  surfaceAlt: '#0E1C43',
-  text: '#FFFFFF',
-  textPrimary: '#FFFFFF',
-  textSecondary: '#CBD5E1',
+  primaryButtonBg: '#98E8DE',
+  primaryButtonText: '#1F3266',
+  primaryButtonPressed: '#7DDDD1',
+  inputBg: '#273449',
+  inputBorder: '#334155',
+  inputFocusBorder: '#98E8DE',
+  emptyCircle: '#273449',
+  softBlue: '#273449',
+  lightNavy: '#273449',
+  teal: '#98E8DE',
+  tealText: '#98E8DE',
+  tealTint: '#273449',
+  lightTeal: '#273449',
+  skeleton: '#334155',
+  background: '#0F172A',
+  surface: '#1E293B',
+  surfaceAlt: '#273449',
+  text: '#F1F5F9',
+  textPrimary: '#F1F5F9',
+  textSecondary: '#94A3B8',
   muted: '#94A3B8',
-  secondary: '#CBD5E1',
-  link: '#38BDF8',
-  border: '#1E365C',
-  primary: '#057B95',
-  primaryDark: '#04667C',
-  primaryTint: '#132C54',
-  primaryPressed: '#04667C',
-  primaryText: '#FFFFFF',
-  accent: '#057B95',
-  accentText: '#FFFFFF',
-  chipBg: '#132C54',
-  chipText: '#E0F4F8',
+  secondary: '#94A3B8',
+  link: '#98E8DE',
+  border: '#334155',
+  primary: '#98E8DE',
+  primaryDark: '#1F3266',
+  primaryTint: '#273449',
+  primaryPressed: '#7DDDD1',
+  primaryText: '#1F3266',
+  accent: '#98E8DE',
+  accentText: '#1F3266',
+  chipBg: '#273449',
+  chipText: '#98E8DE',
   success: '#7DE2A8',
   successTint: '#173D2E',
   successBg: '#173D2E',
@@ -286,6 +296,9 @@ export const darkColors: ThemeColors = {
   error: '#FCA5A5',
   dangerBg: '#4A1824',
   dangerText: '#FCA5A5',
+  careerTipStart: '#1E293B',
+  careerTipEnd: '#273449',
+  careerTipText: '#F1F5F9',
 };
 
 export const lightColors: ThemeColors = {
@@ -349,6 +362,9 @@ export const lightColors: ThemeColors = {
   error: '#B5141A',
   dangerBg: '#FEE2E2',
   dangerText: '#B5141A',
+  careerTipStart: '#98E8DE',
+  careerTipEnd: '#C4FFE6',
+  careerTipText: '#1F3266',
 };
 
 export function useTheme() {

@@ -1,8 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Tabs } from 'expo-router';
-import { ColorValue, Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useDrawer } from '../../components/AppDrawer';
 import { useAuth } from '../../lib/auth';
 import { useI18n } from '../../lib/i18n';
 import { useTheme } from '../../lib/theme';
@@ -13,43 +12,45 @@ function TabIcon({
   activeName,
   inactiveName,
   focused,
+  indicatorColor,
+  activeColor,
+  inactiveColor,
 }: {
   activeName: IoniconName;
   inactiveName: IoniconName;
-  color: ColorValue;
-  size: number;
   focused: boolean;
   indicatorColor: string;
+  activeColor: string;
+  inactiveColor: string;
 }) {
   return (
-    <View style={[styles.iconWrap, focused ? styles.activePill : null]}>
+    <View style={[styles.iconWrap, focused ? { backgroundColor: indicatorColor } : null]}>
       <Ionicons
         name={focused ? activeName : inactiveName}
         size={22}
-        color={focused ? '#1F3266' : '#8A93A3'}
+        color={focused ? activeColor : inactiveColor}
       />
     </View>
   );
 }
 
 export default function TabsLayout() {
-  const drawer = useDrawer();
   const { unreadMessages } = useAuth();
   const { t } = useI18n();
-  const { colors, brand, fontFamily, shadows } = useTheme();
+  const { colors, fontFamily, shadows } = useTheme();
   const insets = useSafeAreaInsets();
 
   const makeIcon =
     (activeName: IoniconName, inactiveName: IoniconName) =>
-      ({ color, size, focused }: { color: ColorValue; size: number; focused: boolean }) =>
+      ({ focused }: { focused: boolean }) =>
       (
         <TabIcon
           activeName={activeName}
           inactiveName={inactiveName}
-          color={color}
-          size={size}
           focused={focused}
-          indicatorColor={colors.tabActive}
+          indicatorColor="#98E8DE"
+          activeColor={colors.primaryDark}
+          inactiveColor={colors.tabInactive}
         />
       );
 
@@ -57,11 +58,13 @@ export default function TabsLayout() {
     <Tabs
       screenOptions={{
         sceneStyle: { backgroundColor: 'transparent' },
-        tabBarActiveTintColor: '#1F3266',
-        tabBarInactiveTintColor: '#8A93A3',
+        tabBarActiveTintColor: colors.primaryDark,
+        tabBarInactiveTintColor: colors.tabInactive,
         tabBarAllowFontScaling: false,
         tabBarItemStyle: {
           paddingHorizontal: 0,
+          minWidth: 0,
+          flex: 1,
         },
         tabBarIconStyle: {
           width: 48,
@@ -70,7 +73,7 @@ export default function TabsLayout() {
         },
         tabBarLabelStyle: {
           fontFamily: fontFamily.bold,
-          fontSize: 11,
+          fontSize: 10,
           lineHeight: 14,
           marginTop: 2,
           marginBottom: 4,
@@ -86,31 +89,13 @@ export default function TabsLayout() {
             paddingTop: 6,
           },
         ],
-        headerStyle: { backgroundColor: colors.tabBar },
-        headerTintColor: colors.textPrimary,
-        headerTitleStyle: {
-          fontFamily: fontFamily.extrabold,
-          fontSize: 19,
-          color: colors.textPrimary,
-        },
-        headerShadowVisible: false,
-        headerLeft: () => (
-          <Pressable
-            onPress={drawer.open}
-            hitSlop={8}
-            style={styles.menuHeaderBtn}
-            accessibilityLabel="Open navigation menu"
-          >
-            <Ionicons name="menu" size={24} color={colors.textPrimary} />
-          </Pressable>
-        ),
+        headerShown: false,
       }}
     >
       <Tabs.Screen
         name="index"
         options={{
           title: 'Home',
-          headerShown: false,
           tabBarIcon: makeIcon('home', 'home-outline'),
         }}
       />
@@ -118,7 +103,6 @@ export default function TabsLayout() {
         name="jobs"
         options={{
           title: t('tabs.jobs'),
-          headerShown: false,
           tabBarIcon: makeIcon('search', 'search-outline'),
         }}
       />
@@ -126,13 +110,23 @@ export default function TabsLayout() {
         name="saved"
         options={{
           title: t('tabs.saved'),
+          headerShown: false,
           tabBarIcon: makeIcon('bookmark', 'bookmark-outline'),
         }}
       />
       <Tabs.Screen
         name="applications"
         options={{
-          title: t('tabs.applications'),
+          title: 'Applications',
+          tabBarLabel: 'Applications',
+          tabBarLabelStyle: {
+            fontFamily: fontFamily.bold,
+            fontSize: 9,
+            lineHeight: 13,
+            marginTop: 2,
+            marginBottom: 4,
+            letterSpacing: -0.3,
+          },
           tabBarIcon: makeIcon('document-text', 'document-text-outline'),
         }}
       />
@@ -149,7 +143,6 @@ export default function TabsLayout() {
         name="profile"
         options={{
           title: t('tabs.profile'),
-          headerShown: false,
           tabBarIcon: makeIcon('person', 'person-outline'),
         }}
       />
@@ -162,16 +155,6 @@ const styles = StyleSheet.create({
     width: 48,
     height: 30,
     borderRadius: 15,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  activePill: {
-    backgroundColor: '#98E8DE',
-  },
-  menuHeaderBtn: {
-    width: 44,
-    height: 44,
-    marginLeft: 8,
     alignItems: 'center',
     justifyContent: 'center',
   },

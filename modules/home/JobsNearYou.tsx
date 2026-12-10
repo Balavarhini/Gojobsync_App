@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import React from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { useTheme } from '../../lib/theme';
 
 export function JobsNearYou({
   location,
@@ -11,22 +12,23 @@ export function JobsNearYou({
   count: number;
   onPressView: () => void;
 }) {
+  const { colors, shadows } = useTheme();
   if (!location && count === 0) return null;
 
   return (
     <View style={styles.section}>
-      <View style={styles.card}>
-        <View style={styles.iconCircle}>
-          <Ionicons name="location" size={22} color="#1F3266" />
+      <View style={[styles.card, shadows.card, { backgroundColor: colors.card, borderColor: colors.cardBorder }]}>
+        <View style={[styles.iconCircle, { backgroundColor: colors.accent }]}>
+          <Ionicons name="location" size={22} color={colors.primaryDark} />
         </View>
         <View style={styles.textWrap}>
-          <Text style={styles.title}>Jobs near you</Text>
-          <Text style={styles.subtitle}>
+          <Text style={[styles.title, { color: colors.textPrimary }]}>Jobs near you</Text>
+          <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
             {count} open {count === 1 ? 'role' : 'roles'} in {location}
           </Text>
         </View>
-        <TouchableOpacity activeOpacity={0.85} onPress={onPressView} style={styles.viewBtn}>
-          <Text style={styles.viewBtnText}>View</Text>
+        <TouchableOpacity activeOpacity={0.85} onPress={onPressView} style={[styles.viewBtn, { backgroundColor: colors.primary }]}>
+          <Text style={[styles.viewBtnText, { color: colors.primaryButtonText }]}>View</Text>
         </TouchableOpacity>
       </View>
     </View>
@@ -39,23 +41,17 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
   },
   card: {
-    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
     borderRadius: 16,
     padding: 14,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    shadowColor: '#0F1C3C',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.06,
-    shadowRadius: 10,
-    elevation: 3,
   },
   iconCircle: {
     width: 44,
     height: 44,
     borderRadius: 12,
-    backgroundColor: '#98E8DE',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -65,16 +61,13 @@ const styles = StyleSheet.create({
   title: {
     fontFamily: 'Inter_700Bold',
     fontSize: 15,
-    color: '#1F3266',
   },
   subtitle: {
     fontFamily: 'Inter_400Regular',
     fontSize: 13,
-    color: '#5B6475',
     marginTop: 2,
   },
   viewBtn: {
-    backgroundColor: '#1F3266',
     borderRadius: 12,
     paddingHorizontal: 16,
     paddingVertical: 10,
@@ -82,7 +75,6 @@ const styles = StyleSheet.create({
   viewBtnText: {
     fontFamily: 'Inter_700Bold',
     fontSize: 13,
-    color: '#FFFFFF',
   },
 });
 

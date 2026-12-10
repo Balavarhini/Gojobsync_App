@@ -12,7 +12,7 @@ import {
 import { useRouter } from 'expo-router';
 import { Button, Field, GradientHeader, ScreenBackground } from '../components/ui';
 import { useAuth } from '../lib/auth';
-import { showAlert, showRequestErrorAlert } from '../lib/feedback';
+import { showAlert, showRequestErrorAlert, showToast } from '../lib/feedback';
 import { useTheme } from '../lib/theme';
 
 export default function Register() {
@@ -48,10 +48,12 @@ export default function Register() {
         phone: v.phone.trim(),
       });
       if (res.requiresEmailVerification) {
-        router.replace({
-          pathname: '/verify-email',
-          params: { status: 'pending', email: res.email },
+        showToast({
+          type: 'success',
+          title: 'Account created',
+          message: 'Account created. Check your email for the code.',
         });
+        router.replace({ pathname: '/verify-email', params: { email: res.email, sent: '1' } });
         return;
       }
       router.back();

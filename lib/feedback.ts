@@ -39,8 +39,9 @@ export function showRequestErrorAlert(
     onSecondary?: () => void;
   } = {}
 ) {
-  const anyErr = err as { status?: number; message?: string } | null;
+  const anyErr = err as { status?: number; message?: string; code?: string } | null;
   const status = typeof anyErr?.status === 'number' ? anyErr.status : undefined;
+  if (anyErr?.code === 'EMAIL_NOT_VERIFIED') return;
 
   if (isNetworkErr(err)) {
     showAlert({

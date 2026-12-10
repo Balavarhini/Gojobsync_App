@@ -1,29 +1,78 @@
-import * as SecureStore from 'expo-secure-store';
+import { router } from 'expo-router';
+import { showAlert } from '../components/AppAlert';
+import { getItem, removeItem, saveItem, STORAGE_KEYS } from './secureStorage';
 
 export const API_URL = (process.env.EXPO_PUBLIC_API_URL || '').replace(/\/$/, '');
-const TOKEN_KEY = 'jobsync_token';
 let memToken: string | null = null;
+let verificationAlertOpen = false;
 
 export async function loadToken() {
-  memToken = await SecureStore.getItemAsync(TOKEN_KEY);
-  return memToken;
+  try {
+    memToken = await getItem(STORAGE_KEYS.AUTH_TOKEN);
+    return memToken;
+  } catch (error) {
+    console.error('Could not read the saved authentication data. Clearing the saved session.', error);
+    memToken = null;
+    for (const key of [
+      STORAGE_KEYS.AUTH_TOKEN,
+      STORAGE_KEYS.BIOMETRIC_ENABLED,
+      STORAGE_KEYS.BIOMETRIC_TOKEN,
+    ]) {
+      try {
+        await removeItem(key);
+      } catch (cleanupError) {
+        console.error('Could not clear saved authentication data.', cleanupError);
+      }
+    }
+    return null;
+  }
 }
 export async function saveToken(t: string | null) {
-  memToken = t;
-  if (t) await SecureStore.setItemAsync(TOKEN_KEY, t);
-  else await SecureStore.deleteItemAsync(TOKEN_KEY);
+  if (t) {
+    try {
+      await saveItem(STORAGE_KEYS.AUTH_TOKEN, t);
+      memToken = t;
+    } catch (error) {
+      memToken = null;
+      throw error;
+    }
+  } else {
+    memToken = null;
+    await removeItem(STORAGE_KEYS.AUTH_TOKEN);
+  }
 }
 
 export class ApiError extends Error {
   status: number;
+  code?: string;
   endpoint?: string;
   method?: string;
-  constructor(message: string, status: number, endpoint?: string, method?: string) {
+  constructor(message: string, status: number, endpoint?: string, method?: string, code?: string) {
     super(message);
     this.status = status;
     this.endpoint = endpoint;
     this.method = method;
+    this.code = code;
   }
+}
+
+function handleEmailNotVerified(code: unknown, email?: string): void {
+  if (code !== 'EMAIL_NOT_VERIFIED' || verificationAlertOpen) return;
+  verificationAlertOpen = true;
+  showAlert({
+    type: 'warning',
+    title: 'Verify your email',
+    message: 'Please verify your email to continue.',
+    primaryText: 'Verify now',
+    onPrimary: () => {
+      verificationAlertOpen = false;
+      router.push(email ? { pathname: '/verify-email', params: { email } } : '/verify-email');
+    },
+    secondaryText: 'Later',
+    onSecondary: () => {
+      verificationAlertOpen = false;
+    },
+  });
 }
 
 export async function api<T = any>(
@@ -32,6 +81,11 @@ export async function api<T = any>(
 ): Promise<T> {
   if (!API_URL) throw new ApiError('EXPO_PUBLIC_API_URL is not set (see README).', 0, path, opts.method || 'GET');
   const method = opts.method || 'GET';
+  const requestEmail =
+    opts.body && typeof opts.body === 'object' && 'email' in opts.body &&
+    typeof (opts.body as { email?: unknown }).email === 'string'
+      ? (opts.body as { email: string }).email
+      : undefined;
   const url = `${API_URL}${path}`;
   const headers: Record<string, string> = { Accept: 'application/json' };
   if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
@@ -46,7 +100,7 @@ export async function api<T = any>(
     });
   } catch (err) {
     if (typeof __DEV__ !== 'undefined' && __DEV__) {
-      console.error(`[API Network Error] ${method} ${url}`, err);
+      console.log(`[API Network Error] ${method} ${url}`, err);
     }
     throw new ApiError('Please check your internet connection and try again.', 0, path, method);
   }
@@ -54,15 +108,18 @@ export async function api<T = any>(
   let data: any = null;
   try { data = text ? JSON.parse(text) : null; } catch { /* non-JSON body */ }
   if (!res.ok) {
+    if (path !== '/api/mobile/auth/login') {
+      handleEmailNotVerified(data?.code, requestEmail);
+    }
     if (typeof __DEV__ !== 'undefined' && __DEV__) {
       const snippet = text ? text.slice(0, 300) : '(empty body)';
-      console.error(`[API Error] ${method} ${url} -> ${res.status}`, snippet);
+      console.log(`[API Error] ${method} ${url} -> ${res.status}`, snippet);
     }
     const fallbackMsg =
       res.status >= 500
         ? 'Please try again in a moment.'
         : 'Could not complete your request. Please try again.';
-    throw new ApiError(data?.error || data?.message || fallbackMsg, res.status, path, method);
+    throw new ApiError(data?.error || data?.message || fallbackMsg, res.status, path, method, data?.code);
   }
   return data as T;
 }
@@ -71,6 +128,7 @@ export async function api<T = any>(
 export type Job = {
   id: string; title: string; company: string | null; industry: string | null;
   location: string; salaryRange: string; experience: string; skills: string[];
+  jobType?: string | null; employmentType?: string | null;
   positions: number; deadline: string; createdAt: string; description: string;
   isExternal: boolean; applyUrl: string | null; savedAt?: string;
 };
@@ -234,6 +292,7 @@ export type Candidate = {
   skillItems?: CandidateSkill[];
   educations?: CandidateEducation[];
   experiences?: CandidateExperience[];
+  emailVerified?: boolean;
   updatedAt?: string;
 };
 
@@ -258,15 +317,16 @@ export function uploadWithProgress<T = any>(
       if (xhr.status >= 200 && xhr.status < 300) {
         resolve(data as T);
       } else {
+        handleEmailNotVerified(data?.code);
         if (typeof __DEV__ !== 'undefined' && __DEV__) {
           const snippet = xhr.responseText ? xhr.responseText.slice(0, 300) : '(empty body)';
-          console.error(`[API Upload Error] POST ${API_URL}${path} -> ${xhr.status}`, snippet);
+          console.log(`[API Upload Error] POST ${API_URL}${path} -> ${xhr.status}`, snippet);
         }
         const fallbackMsg =
           xhr.status >= 500
             ? 'Please try again in a moment.'
             : 'Upload could not be completed. Please try again.';
-        reject(new ApiError(data?.error || data?.message || fallbackMsg, xhr.status, path, 'POST'));
+        reject(new ApiError(data?.error || data?.message || fallbackMsg, xhr.status, path, 'POST', data?.code));
       }
     };
     xhr.onerror = () => reject(new ApiError('Network error during upload.', 0));
@@ -282,7 +342,7 @@ export const parseSkills = (s?: string | null): string[] => {
 
 export function formatSalaryDisplay(raw?: string | null): string {
   const s = (raw || '').trim();
-  if (!s) return '';
+  if (!s || /discuss\s+in\s+interview/i.test(s)) return 'Not disclosed';
   if (/not disclosed|negotiable|competitive|as per/i.test(s)) return s;
 
   const isLpa = /\blpa\b|lakhs?\s*(?:per\s*annum|p\.?a\.?)/i.test(s);

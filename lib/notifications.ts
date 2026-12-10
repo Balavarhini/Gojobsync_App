@@ -1,13 +1,12 @@
 import Constants from 'expo-constants';
 import * as Device from 'expo-device';
 import * as Notifications from 'expo-notifications';
-import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
 import { api } from './api';
 import { showAlert } from './feedback';
+import { getItem, removeItem, saveItem, STORAGE_KEYS } from './secureStorage';
 import { brand } from './theme';
 
-const PUSH_TOKEN_KEY = 'jobsync_push_token';
 let memPushToken: string | null = null;
 
 // Show notifications as a banner while the app is open
@@ -39,8 +38,8 @@ async function savePushToken(token: string | null): Promise<void> {
   memPushToken = token;
   if (Platform.OS === 'web') return;
   try {
-    if (token) await SecureStore.setItemAsync(PUSH_TOKEN_KEY, token);
-    else await SecureStore.deleteItemAsync(PUSH_TOKEN_KEY);
+    if (token) await saveItem(STORAGE_KEYS.PUSH_TOKEN, token);
+    else await removeItem(STORAGE_KEYS.PUSH_TOKEN);
   } catch {
     // non-fatal
   }
@@ -50,7 +49,7 @@ async function loadPushToken(): Promise<string | null> {
   if (memPushToken) return memPushToken;
   if (Platform.OS === 'web') return null;
   try {
-    memPushToken = await SecureStore.getItemAsync(PUSH_TOKEN_KEY);
+    memPushToken = await getItem(STORAGE_KEYS.PUSH_TOKEN);
     return memPushToken;
   } catch {
     return null;

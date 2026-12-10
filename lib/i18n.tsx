@@ -1,5 +1,5 @@
-import * as SecureStore from 'expo-secure-store';
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { getItem, saveItem, STORAGE_KEYS } from './secureStorage';
 import en from '../locales/en.json';
 import hi from '../locales/hi.json';
 import kn from '../locales/kn.json';
@@ -27,8 +27,6 @@ const DICTIONARIES: Record<SupportedLanguage, Record<string, string>> = {
   Kannada: kn,
 };
 
-const LANG_KEY = 'jobsync_language';
-
 type I18nCtx = {
   language: SupportedLanguage;
   setLanguage: (lang: SupportedLanguage) => Promise<void>;
@@ -49,7 +47,7 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
   const [language, setLangState] = useState<SupportedLanguage>('English');
 
   useEffect(() => {
-    SecureStore.getItemAsync(LANG_KEY)
+    getItem(STORAGE_KEYS.LANGUAGE)
       .then((saved) => {
         if (saved && saved in DICTIONARIES) {
           setLangState(saved as SupportedLanguage);
@@ -61,7 +59,7 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
   const setLanguage = useCallback(async (lang: SupportedLanguage) => {
     setLangState(lang);
     try {
-      await SecureStore.setItemAsync(LANG_KEY, lang);
+      await saveItem(STORAGE_KEYS.LANGUAGE, lang);
     } catch {
       /* ignore storage errors */
     }

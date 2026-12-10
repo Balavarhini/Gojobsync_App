@@ -2,21 +2,16 @@ import { Ionicons } from '@expo/vector-icons';
 import { useCallback, useMemo, useState } from 'react';
 import { FlatList, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
+import { AppHeader } from '../../components/AppHeader';
 import { AuthGate, Avatar, Badge, BadgeTone, Empty, ErrorBox, ScreenBackground, SkeletonCard } from '../../components/ui';
 import { api, Application } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { showAlert, showRequestErrorAlert, showToast } from '../../lib/feedback';
 import { useTheme } from '../../lib/theme';
 
-const STATUS_TABS = [
-  'All',
-  'Applied',
-  'Under Review',
-  'Shortlisted',
-  'Interview',
-  'Rejected',
-  'Offer',
-] as const;
+const STATUS_TABS = ['All', 'Active', 'Closed'] as const;
+type StatusTab = (typeof STATUS_TABS)[number];
+type StatFilter = 'all' | 'applied' | 'shortlisted' | 'interviews' | 'views';
 
 const pretty = (s: string) => s.replace(/_/g, ' ').replace(/^\w/, (c) => c.toUpperCase());
 
@@ -27,15 +22,10 @@ function statusTone(s: string): BadgeTone {
   return 'info';
 }
 
-function matchesTab(status: string, tab: (typeof STATUS_TABS)[number]): boolean {
+function matchesTab(status: string, tab: StatusTab): boolean {
   if (tab === 'All') return true;
-  if (tab === 'Applied') return /^(new|applied)$/i.test(status);
-  if (tab === 'Under Review') return /review|screen/i.test(status);
-  if (tab === 'Shortlisted') return /shortlist/i.test(status);
-  if (tab === 'Interview') return /interview/i.test(status);
-  if (tab === 'Rejected') return /reject/i.test(status);
-  if (tab === 'Offer') return /offer|select|hired|placed/i.test(status);
-  return true;
+  const isClosed = /reject|withdraw|offer|select|hired|placed|closed|cancel/i.test(status);
+  return tab === 'Closed' ? isClosed : !isClosed;
 }
 
 function List() {
@@ -44,7 +34,8 @@ function List() {
   const { colors, radius, spacing, typography, shadows, fontFamily } = useTheme();
   const [apps, setApps] = useState<Application[] | null>(null);
   const [err, setErr] = useState('');
-  const [tab, setTab] = useState<(typeof STATUS_TABS)[number]>('All');
+  const [tab, setTab] = useState<StatusTab>('All');
+  const [statFilter, setStatFilter] = useState<StatFilter>('all');
 
   const load = useCallback(async () => {
     try {
@@ -79,7 +70,7 @@ function List() {
   const stats = useMemo(() => {
     const list = apps || [];
     return {
-      applied: list.length,
+      applied: list.filter((a) => /^(new|applied)$/i.test(a.status)).length,
       shortlisted: list.filter((a) => /shortlist/i.test(a.status)).length,
       interviews: list.filter((a) => /interview/i.test(a.status)).length,
       profileViews: 0,
@@ -88,25 +79,64 @@ function List() {
 
   const filtered = useMemo(() => {
     if (!apps) return [];
-    return apps.filter((a) => matchesTab(a.status, tab));
-  }, [apps, tab]);
+    return apps.filter((application) => {
+      if (!matchesTab(application.status, tab)) return false;
+      if (statFilter === 'applied') return /^(new|applied)$/i.test(application.status);
+      if (statFilter === 'shortlisted') return /shortlist/i.test(application.status);
+      if (statFilter === 'interviews') return /interview/i.test(application.status);
+      if (statFilter === 'views') return false;
+      return true;
+    });
+  }, [apps, tab, statFilter]);
 
-  if (err) return <ErrorBox text={err} onRetry={load} />;
+  const header = (
+    <AppHeader title="Applications">
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.headerTabs}
+      >
+        {STATUS_TABS.map((statusTab) => {
+          const active = tab === statusTab;
+          return (
+            <Pressable
+              key={statusTab}
+              onPress={() => {
+                setTab(statusTab);
+                setStatFilter('all');
+              }}
+              style={[styles.headerTab, active && styles.headerTabActive]}
+            >
+              <Text style={[styles.headerTabText, active && styles.headerTabTextActive]}>
+                {statusTab}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </ScrollView>
+    </AppHeader>
+  );
+
+  if (err) return <View style={{ flex: 1 }}>{header}<ErrorBox text={err} onRetry={load} /></View>;
   if (!apps) {
     return (
-      <ScrollView
-        style={{ flex: 1, backgroundColor: 'transparent' }}
-        contentContainerStyle={{ paddingBottom: spacing.xxl }}
-      >
-        <SkeletonCard />
-        <SkeletonCard />
-        <SkeletonCard />
-      </ScrollView>
+      <View style={{ flex: 1 }}>
+        {header}
+        <ScrollView
+          style={{ flex: 1, backgroundColor: 'transparent' }}
+          contentContainerStyle={{ paddingBottom: spacing.xxl }}
+        >
+          <SkeletonCard />
+          <SkeletonCard />
+          <SkeletonCard />
+        </ScrollView>
+      </View>
     );
   }
 
   return (
     <View style={{ flex: 1, backgroundColor: 'transparent' }}>
+      {header}
       <View style={styles.statsRow}>
         {[
           {
@@ -114,37 +144,35 @@ function List() {
             label: 'Applied',
             value: stats.applied,
             icon: 'paper-plane-outline' as const,
-            targetTab: 'All' as const,
+            targetFilter: 'applied' as const,
           },
           {
             key: 'shortlisted',
             label: 'Shortlisted',
             value: stats.shortlisted,
             icon: 'star-outline' as const,
-            targetTab: 'Shortlisted' as const,
+            targetFilter: 'shortlisted' as const,
           },
           {
             key: 'interviews',
             label: 'Interviews',
             value: stats.interviews,
             icon: 'videocam-outline' as const,
-            targetTab: 'Interview' as const,
+            targetFilter: 'interviews' as const,
           },
           {
             key: 'views',
             label: 'Profile views',
             value: stats.profileViews,
             icon: 'eye-outline' as const,
-            targetTab: null,
+            targetFilter: 'views' as const,
           },
         ].map((item) => {
-          const isActive = item.targetTab !== null && tab === item.targetTab;
+          const isActive = statFilter === item.targetFilter;
           return (
             <Pressable
               key={item.key}
-              onPress={() => {
-                if (item.targetTab) setTab(item.targetTab);
-              }}
+              onPress={() => setStatFilter((current) => current === item.targetFilter ? 'all' : item.targetFilter)}
               style={[
                 styles.statCard,
                 isActive && { borderWidth: 1.5, borderColor: '#98E8DE' },
@@ -158,49 +186,6 @@ function List() {
             </Pressable>
           );
         })}
-      </View>
-
-      <View
-        style={{
-          backgroundColor: colors.tabBar,
-          borderBottomWidth: 1,
-          borderBottomColor: colors.tabBorder,
-          paddingVertical: spacing.sm,
-        }}
-      >
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={{ paddingHorizontal: spacing.lg, gap: spacing.sm }}
-        >
-          {STATUS_TABS.map((t) => {
-            const active = tab === t;
-            return (
-              <Pressable
-                key={t}
-                onPress={() => setTab(t)}
-                style={{
-                  backgroundColor: active ? colors.primary : colors.chipBg,
-                  borderRadius: radius.pill,
-                  paddingHorizontal: spacing.md,
-                  paddingVertical: spacing.xs + 3,
-                  minHeight: 34,
-                  justifyContent: 'center',
-                }}
-              >
-                <Text
-                  style={{
-                    color: active ? colors.primaryText : colors.chipText,
-                    fontFamily: fontFamily.semibold,
-                    fontSize: 12,
-                  }}
-                >
-                  {t}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </ScrollView>
       </View>
 
       <FlatList
@@ -376,14 +361,35 @@ const styles = StyleSheet.create({
     marginTop: 2,
     textAlign: 'center',
   },
+  headerTabs: { gap: 8, paddingTop: 1 },
+  headerTab: {
+    minHeight: 34,
+    minWidth: 68,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 14,
+    borderRadius: 18,
+    backgroundColor: 'rgba(255,255,255,0.12)',
+  },
+  headerTabActive: { backgroundColor: '#98E8DE' },
+  headerTabText: { color: '#FFFFFF', fontFamily: 'Inter_500Medium', fontSize: 12 },
+  headerTabTextActive: { color: '#14254F', fontFamily: 'Inter_700Bold' },
 });
 
 export default function Applications() {
+  const { candidate } = useAuth();
   return (
     <ScreenBackground>
-      <AuthGate>
+      {candidate ? (
         <List />
-      </AuthGate>
+      ) : (
+        <View style={{ flex: 1 }}>
+          <AppHeader title="Applications" />
+          <AuthGate>
+            <List />
+          </AuthGate>
+        </View>
+      )}
     </ScreenBackground>
   );
 }

@@ -40,7 +40,14 @@
           "icon": "./assets/logo-mark.png",
           "color": "#071F45"
         }
-      ]
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Allow GoJobSync to use your location to find nearby jobs."
+        }
+      ],
+      "expo-status-bar"
     ],
     "experiments": {
       "typedRoutes": false

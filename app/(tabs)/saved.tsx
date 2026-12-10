@@ -2,11 +2,11 @@ import { Ionicons } from '@expo/vector-icons';
 import { useCallback, useMemo, useState } from 'react';
 import { FlatList, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
+import { AppHeader } from '../../components/AppHeader';
 import JobCard from '../../components/JobCard';
 import { AuthGate, Empty, ErrorBox, ScreenBackground, SkeletonCard } from '../../components/ui';
 import { api, Job } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
-import { useI18n } from '../../lib/i18n';
 import { useTheme } from '../../lib/theme';
 
 const SAVED_FILTERS = ['All', 'Remote', 'Chennai', 'React'] as const;
@@ -14,8 +14,7 @@ const SAVED_FILTERS = ['All', 'Remote', 'Chennai', 'React'] as const;
 function SavedList() {
   const router = useRouter();
   const { savedIds } = useAuth();
-  const { t } = useI18n();
-  const { colors, radius, spacing, typography, fontFamily, shadows } = useTheme();
+  const { colors, spacing } = useTheme();
   const [jobs, setJobs] = useState<Job[] | null>(null);
   const [err, setErr] = useState('');
   const [query, setQuery] = useState('');
@@ -34,180 +33,153 @@ function SavedList() {
 
   const visible = useMemo(() => {
     if (!jobs) return [];
-    const saved = jobs.filter((j) => savedIds.has(j.id));
-    return saved.filter((j) => {
-      const q = query.trim().toLowerCase();
-      const matchesQ =
-        !q ||
-        j.title.toLowerCase().includes(q) ||
-        (j.company || '').toLowerCase().includes(q) ||
-        j.location.toLowerCase().includes(q) ||
-        j.skills.some((s) => s.toLowerCase().includes(q));
+    const saved = jobs.filter((job) => savedIds.has(job.id));
+    return saved.filter((job) => {
+      const search = query.trim().toLowerCase();
+      const matchesQuery =
+        !search ||
+        job.title.toLowerCase().includes(search) ||
+        (job.company || '').toLowerCase().includes(search) ||
+        job.location.toLowerCase().includes(search) ||
+        job.skills.some((skill) => skill.toLowerCase().includes(search));
       const matchesFilter =
         filter === 'All' ||
-        j.location.toLowerCase().includes(filter.toLowerCase()) ||
-        j.title.toLowerCase().includes(filter.toLowerCase()) ||
-        j.skills.some((s) => s.toLowerCase().includes(filter.toLowerCase()));
-      return matchesQ && matchesFilter;
+        job.location.toLowerCase().includes(filter.toLowerCase()) ||
+        job.title.toLowerCase().includes(filter.toLowerCase()) ||
+        job.skills.some((skill) => skill.toLowerCase().includes(filter.toLowerCase()));
+      return matchesQuery && matchesFilter;
     });
   }, [jobs, savedIds, query, filter]);
 
-  if (err) return <ErrorBox text={err} onRetry={load} />;
-  if (!jobs) {
-    return (
-      <ScrollView
-        style={{ flex: 1, backgroundColor: 'transparent' }}
-        contentContainerStyle={{ paddingBottom: spacing.xxl }}
-      >
-        <SkeletonCard />
-        <SkeletonCard />
-        <SkeletonCard />
-      </ScrollView>
-    );
-  }
-
-  const totalSaved = jobs.filter((j) => savedIds.has(j.id)).length;
+  const totalSaved = jobs?.filter((job) => savedIds.has(job.id)).length || 0;
+  const clearFilters = () => {
+    setQuery('');
+    setFilter('All');
+  };
 
   return (
-    <View style={{ flex: 1, backgroundColor: 'transparent' }}>
-      <View
-        style={[
-          styles.topBox,
-          {
-            backgroundColor: colors.surface,
-            borderBottomColor: colors.border,
-            paddingHorizontal: spacing.lg,
-            paddingVertical: spacing.md,
-          },
-        ]}
-      >
-        <View style={styles.titleRow}>
-          <Text style={[typography.title, { color: colors.textPrimary }]}>{t('saved.title')}</Text>
-          <View
-            style={{
-              backgroundColor: colors.chipBg,
-              borderRadius: radius.pill,
-              paddingHorizontal: spacing.md,
-              paddingVertical: 4,
-            }}
-          >
-            <Text style={{ color: colors.chipText, fontFamily: fontFamily.bold, fontSize: 12 }}>
-              {totalSaved} saved
-            </Text>
-          </View>
-        </View>
-
-        <View
-          style={[
-            styles.searchWrap,
-            shadows.card,
-            {
-              backgroundColor: colors.background,
-              borderColor: colors.border,
-              borderRadius: radius.sm,
-              marginTop: spacing.md,
-              paddingHorizontal: spacing.md,
-            },
-          ]}
-        >
-          <Ionicons name="search" size={17} color={colors.textSecondary} />
+    <View style={{ flex: 1 }}>
+      <AppHeader title="Saved jobs" subtitle={`${totalSaved} jobs saved`}>
+        <View style={[styles.searchWrap, { backgroundColor: colors.inputBg, borderColor: colors.inputBorder }]}>
+          <Ionicons name="search" size={17} color={colors.icon} />
           <TextInput
             value={query}
             onChangeText={setQuery}
             placeholder="Search saved jobs"
-            placeholderTextColor={colors.textSecondary}
-            style={[
-              typography.body,
-              { flex: 1, color: colors.textPrimary, paddingHorizontal: spacing.sm, minHeight: 44 },
-            ]}
+            placeholderTextColor={colors.placeholder}
+            style={[styles.searchInput, { color: colors.textPrimary }]}
           />
           {query ? (
-            <Pressable onPress={() => setQuery('')} hitSlop={8}>
+            <Pressable onPress={() => setQuery('')} hitSlop={8} accessibilityLabel="Clear search">
               <Ionicons name="close-circle" size={17} color={colors.textSecondary} />
             </Pressable>
           ) : null}
         </View>
-
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
-          contentContainerStyle={{ paddingTop: spacing.sm, gap: spacing.sm }}
+          contentContainerStyle={styles.chipRow}
         >
-          {SAVED_FILTERS.map((f) => {
-            const active = filter === f;
+          {SAVED_FILTERS.map((item) => {
+            const active = filter === item;
             return (
               <Pressable
-                key={f}
-                onPress={() => setFilter(f)}
-                style={{
-                  backgroundColor: active ? colors.primary : colors.chipBg,
-                  borderRadius: radius.pill,
-                  paddingHorizontal: spacing.md,
-                  paddingVertical: spacing.xs + 2,
-                }}
+                key={item}
+                onPress={() => setFilter(item)}
+                style={[
+                  styles.chip,
+                  { backgroundColor: active ? colors.accent : colors.chipBg },
+                ]}
               >
                 <Text
-                  style={{
-                    color: active ? colors.primaryText : colors.chipText,
-                    fontFamily: fontFamily.semibold,
-                    fontSize: 12,
-                  }}
+                  style={[
+                    styles.chipText,
+                    { color: active ? colors.primaryDark : colors.chipText },
+                    active && styles.chipTextActive,
+                  ]}
                 >
-                  {f}
+                  {item}
                 </Text>
               </Pressable>
             );
           })}
         </ScrollView>
-      </View>
+      </AppHeader>
 
-      <FlatList
-        data={visible}
-        keyExtractor={(j) => j.id}
-        renderItem={({ item }) => <JobCard job={item} />}
-        ListEmptyComponent={
-          <Empty
-            icon="bookmark-outline"
-            title={totalSaved === 0 ? 'No saved jobs yet' : 'No matching saved jobs'}
-            text={
-              totalSaved === 0
-                ? 'Tap the bookmark icon on any job card to save it for later.'
-                : 'Try clearing your search or filter to see all saved jobs.'
-            }
-            actionLabel={totalSaved === 0 ? 'Browse jobs' : 'Clear filters'}
-            onAction={
-              totalSaved === 0
-                ? () => router.push('/')
-                : () => {
-                  setQuery('');
-                  setFilter('All');
-                }
-            }
-          />
-        }
-        contentContainerStyle={{ paddingBottom: spacing.xxl, flexGrow: 1 }}
-      />
+      {err ? (
+        <ErrorBox text={err} onRetry={load} />
+      ) : !jobs ? (
+        <ScrollView contentContainerStyle={{ paddingBottom: spacing.xxl }}>
+          <SkeletonCard />
+          <SkeletonCard />
+          <SkeletonCard />
+        </ScrollView>
+      ) : (
+        <FlatList
+          data={visible}
+          keyExtractor={(job) => job.id}
+          renderItem={({ item }) => <JobCard job={item} />}
+          ListEmptyComponent={
+            <Empty
+              icon="bookmark-outline"
+              title={totalSaved === 0 ? 'No saved jobs yet' : 'No jobs match your filters'}
+              text={
+                totalSaved === 0
+                  ? 'Tap the bookmark icon on any job card to save it for later.'
+                  : 'Try clearing your search or filter to see all saved jobs.'
+              }
+              actionLabel={totalSaved === 0 ? 'Browse jobs' : 'Clear filters'}
+              onAction={totalSaved === 0 ? () => router.push('/') : clearFilters}
+            />
+          }
+          contentContainerStyle={{ paddingBottom: spacing.xxl, flexGrow: 1 }}
+        />
+      )}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  topBox: { borderBottomWidth: 1 },
-  titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   searchWrap: {
     flexDirection: 'row',
     alignItems: 'center',
+    borderRadius: 14,
+    minHeight: 46,
     borderWidth: 1,
-    minHeight: 44,
+    paddingHorizontal: 13,
+    gap: 8,
   },
+  searchInput: {
+    flex: 1,
+    fontFamily: 'Inter_400Regular',
+    fontSize: 14,
+    paddingVertical: 8,
+  },
+  chipRow: { gap: 8, paddingTop: 11 },
+  chip: {
+    minHeight: 32,
+    borderRadius: 16,
+    paddingHorizontal: 13,
+    justifyContent: 'center',
+  },
+  chipText: { fontFamily: 'Inter_500Medium', fontSize: 12 },
+  chipTextActive: { fontFamily: 'Inter_700Bold' },
 });
 
 export default function Saved() {
+  const { candidate } = useAuth();
   return (
     <ScreenBackground>
-      <AuthGate>
+      {candidate ? (
         <SavedList />
-      </AuthGate>
+      ) : (
+        <View style={{ flex: 1 }}>
+          <AppHeader title="Saved jobs" subtitle="0 jobs saved" />
+          <AuthGate>
+            <SavedList />
+          </AuthGate>
+        </View>
+      )}
     </ScreenBackground>
   );
 }

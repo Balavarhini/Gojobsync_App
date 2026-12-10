@@ -13,13 +13,15 @@ import { RecommendedJobs } from './RecommendedJobs';
 import { TopCompanies } from './TopCompanies';
 import { UpcomingInterview } from './UpcomingInterview';
 import { useHomeData } from './useHomeData';
+import { useTheme } from '../../lib/theme';
 
 function HomeSkeleton() {
+  const { colors } = useTheme();
   return (
     <View style={styles.skeletonWrap}>
-      <View style={styles.skelCard} />
-      <View style={styles.skelCard} />
-      <View style={styles.skelCard} />
+      <View style={[styles.skelCard, { backgroundColor: colors.skeleton }]} />
+      <View style={[styles.skelCard, { backgroundColor: colors.skeleton }]} />
+      <View style={[styles.skelCard, { backgroundColor: colors.skeleton }]} />
     </View>
   );
 }
@@ -28,6 +30,7 @@ export function HomeScreen() {
   const router = useRouter();
   const drawer = useDrawer();
   const insets = useSafeAreaInsets();
+  const { colors } = useTheme();
   const {
     candidate,
     unreadMessages,
@@ -43,7 +46,7 @@ export function HomeScreen() {
     nearbyCount,
   } = useHomeData();
 
-  const openJobsTab = (params?: { q?: string; location?: string; focusSearch?: string }) => {
+  const openJobsTab = (params?: { q?: string; location?: string }) => {
     router.push({
       pathname: '/(tabs)/jobs',
       params,
@@ -57,14 +60,13 @@ export function HomeScreen() {
   const showCompletionCard = Boolean(candidate) && profilePct < 100;
 
   return (
-    <View style={styles.root}>
+    <View style={[styles.root, { backgroundColor: colors.background }]}>
       <HomeHeader
         candidate={candidate}
         unreadCount={unreadMessages}
         onPressMenu={drawer.open}
-        onPressNotifications={() => router.push('/(tabs)/messages')}
+        onPressNotifications={() => router.push('/notifications')}
         onPressProfile={() => router.push(candidate ? '/(tabs)/profile' : '/login')}
-        onPressSearch={() => openJobsTab({ focusSearch: '1' })}
       />
 
       <ScrollView
@@ -75,8 +77,8 @@ export function HomeScreen() {
           <RefreshControl
             refreshing={refreshing}
             onRefresh={refresh}
-            tintColor="#1F3266"
-            colors={['#1F3266', '#1D6C84']}
+            tintColor={colors.primary}
+            colors={[colors.primary, colors.teal]}
           />
         }
       >
@@ -132,7 +134,6 @@ export function HomeScreen() {
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: '#F4F8F9',
   },
   scroll: {
     flex: 1,
@@ -145,6 +146,5 @@ const styles = StyleSheet.create({
   skelCard: {
     height: 132,
     borderRadius: 16,
-    backgroundColor: '#E2E8F0',
   },
 });

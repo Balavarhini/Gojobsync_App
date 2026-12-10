@@ -1,5 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import * as DocumentPicker from 'expo-document-picker';
+import * as ImageManipulator from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
 import { useRouter } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
@@ -17,9 +18,7 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useDrawer } from '../../components/AppDrawer';
 import { AiSummaryModal } from '../../components/AiSummaryModal';
-import { PdfViewerModal } from '../../components/PdfViewerModal';
 import {
   EducationModal,
   ExperienceModal,
@@ -40,6 +39,7 @@ import {
   ScreenBackground,
   SectionHeader,
 } from '../../components/ui';
+import { AppHeader } from '../../components/AppHeader';
 import {
   api,
   API_URL,
@@ -52,7 +52,6 @@ import {
 } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { showAlert, showRequestErrorAlert, showToast } from '../../lib/feedback';
-import { useI18n } from '../../lib/i18n';
 import {
   calculateProfileCompletion,
   CompletionKey,
@@ -97,9 +96,7 @@ type SectionKey = 'personal' | 'skills' | 'location' | 'preferences' | null;
 
 function ProfileForm() {
   const router = useRouter();
-  const drawer = useDrawer();
   const insets = useSafeAreaInsets();
-  const { t } = useI18n();
   const { candidate, saveProfile, refreshProfile, logout } = useAuth();
   const { colors, brand, radius, spacing, typography, shadows, fontFamily } = useTheme();
   const [toastMsg, setToastMsg] = useState<string | null>(null);
@@ -158,7 +155,6 @@ function ProfileForm() {
   const [uploadPct, setUploadPct] = useState(0);
   const [extraction, setExtraction] = useState<ResumeExtraction | null>(null);
   const [reviewOpen, setReviewOpen] = useState(false);
-  const [pdfViewerOpen, setPdfViewerOpen] = useState(false);
   const [aiSummaryOpen, setAiSummaryOpen] = useState(false);
   const [expModalOpen, setExpModalOpen] = useState(false);
   const [editingExpIdx, setEditingExpIdx] = useState<number | null>(null);
@@ -306,21 +302,24 @@ function ProfileForm() {
         message: 'Please choose a JPG, JPEG, PNG, or WEBP image.',
       });
     }
-    if (asset.fileSize && asset.fileSize > MAX_BYTES) {
-      return showAlert({
-        type: 'warning',
-        title: 'File too large',
-        message: 'Profile photo must be 5 MB or less.',
-      });
-    }
-
     setPhotoBusy(true);
     try {
+      const sourceWidth = asset.width || 512;
+      const sourceHeight = asset.height || 512;
+      const scale = Math.min(1, 512 / Math.max(sourceWidth, sourceHeight));
+      const actions =
+        scale < 1
+          ? [{ resize: { width: Math.round(sourceWidth * scale), height: Math.round(sourceHeight * scale) } }]
+          : [];
+      const compressed = await ImageManipulator.manipulateAsync(asset.uri, actions, {
+        compress: 0.82,
+        format: ImageManipulator.SaveFormat.JPEG,
+      });
       const form = new FormData();
       form.append('file', {
-        uri: asset.uri,
-        name: asset.fileName || `photo.${ext}`,
-        type: asset.mimeType || `image/${ext === 'jpg' ? 'jpeg' : ext}`,
+        uri: compressed.uri,
+        name: `avatar_${Date.now()}.jpg`,
+        type: 'image/jpeg',
       } as any);
       await uploadWithProgress('/api/mobile/me/photo', form);
       await saveProfile({});
@@ -429,35 +428,12 @@ function ProfileForm() {
 
   const previewOrDownloadResume = async (mode: 'preview' | 'download') => {
     try {
-      const res = await api<{
-        resume?: { fileName?: string; fileType?: string; fileSize?: number; uploadedAt?: string; storageKey?: string };
-      }>('/api/mobile/me/resume');
-      const r = res?.resume;
-      if (!r) {
-        showAlert({
-          type: 'info',
-          title: 'No resume found',
-          message: 'Please upload a resume first.',
-        });
-        return;
-      }
-      if (mode === 'preview') {
-        showAlert({
-          type: 'info',
-          title: 'Main Resume Preview',
-          message: `File: ${r.fileName || 'Resume'}\nType: ${r.fileType || 'PDF'}\nSize: ${formatBytes(r.fileSize)}\nUploaded: ${r.uploadedAt ? new Date(r.uploadedAt).toLocaleDateString() : 'Recently'}`,
-        });
-      } else {
-        if (r.storageKey && r.storageKey.startsWith('http')) {
-          await Linking.openURL(r.storageKey);
-        } else {
-          showAlert({
-            type: 'info',
-            title: 'Resume Ready',
-            message: `${r.fileName || 'Resume'} (${r.fileType || 'PDF'}, ${formatBytes(r.fileSize)}) is stored securely on your GoJobSync profile.`,
-          });
-        }
-      }
+      if (!candidate?.id) throw new Error('Sign in to view your resume.');
+      const query = mode === 'download' ? '?download=1' : '';
+      const result = await api<{ url: string }>(
+        `/api/mobile/resumes/${encodeURIComponent(candidate.id)}/url${query}`
+      );
+      await Linking.openURL(result.url);
     } catch (e: any) {
       showRequestErrorAlert(e, { title: 'Resume unavailable', fallbackMessage: 'Could not load resume.' });
     }
@@ -693,36 +669,13 @@ function ProfileForm() {
       contentContainerStyle={{ paddingBottom: insets.bottom + 88 }}
       keyboardShouldPersistTaps="handled"
     >
-      {/* Compact Navy Header */}
-      <View
-        style={{
-          backgroundColor: brand.navy900,
-          paddingTop: insets.top + spacing.md,
-          paddingHorizontal: spacing.lg,
-          paddingBottom: spacing.lg,
-        }}
+      <AppHeader
+        title="Profile"
+        actionIcon="settings-outline"
+        actionLabel="Open settings"
+        onAction={() => router.push('/settings')}
       >
-        <View style={styles.headerTopRow}>
-          <Pressable
-            onPress={drawer.open}
-            hitSlop={8}
-            style={styles.menuBtn}
-            accessibilityLabel="Open navigation menu"
-          >
-            <Ionicons name="menu" size={22} color="#FFFFFF" />
-          </Pressable>
-          <Text style={[typography.heading, { color: '#FFFFFF' }]}>{t('profile.title')}</Text>
-          <Pressable
-            onPress={() => router.push('/settings')}
-            hitSlop={8}
-            style={styles.menuBtn}
-            accessibilityLabel="Open settings"
-          >
-            <Ionicons name="settings-outline" size={21} color="#FFFFFF" />
-          </Pressable>
-        </View>
-
-        <View style={[styles.heroRow, { marginTop: spacing.md }]}>
+        <View style={styles.heroRow}>
           <View>
             <Pressable
               onPress={() => {
@@ -753,8 +706,13 @@ function ProfileForm() {
               {candidate.name}
             </Text>
             <Text style={[typography.caption, { color: '#CBD5E1', marginTop: 2 }]} numberOfLines={1}>
-              {candidate.headline || candidate.email}
+              {`Profile ${completion.percentage}% complete`}
             </Text>
+            {candidate.headline ? (
+              <Text style={[typography.caption, { color: '#D5E2E9', marginTop: 1 }]} numberOfLines={1}>
+                {candidate.headline}
+              </Text>
+            ) : null}
             {candidate.photoUrl ? (
               <Pressable onPress={removePhoto} style={{ marginTop: 4, alignSelf: 'flex-start' }}>
                 <Text style={{ color: '#FCA5A5', fontFamily: fontFamily.semibold, fontSize: 12 }}>
@@ -764,9 +722,27 @@ function ProfileForm() {
             ) : null}
           </View>
         </View>
-      </View>
+      </AppHeader>
 
       <View style={{ paddingHorizontal: spacing.lg, paddingTop: spacing.md, gap: spacing.sm }}>
+        {candidate.emailVerified === false ? (
+          <Pressable
+            onPress={() => router.push({ pathname: '/verify-email', params: { email: candidate.email } })}
+            style={{
+              backgroundColor: colors.warningBg,
+              borderColor: colors.warning,
+              borderWidth: 1,
+              borderRadius: radius.sm,
+              paddingHorizontal: spacing.md,
+              paddingVertical: spacing.sm,
+            }}
+            accessibilityRole="button"
+          >
+            <Text style={{ color: colors.warningText, fontFamily: fontFamily.semibold, fontSize: 13 }}>
+              Email not verified – Verify now
+            </Text>
+          </Pressable>
+        ) : null}
         {toastMsg ? (
           <View
             style={{
@@ -852,7 +828,7 @@ function ProfileForm() {
               <View style={{ gap: spacing.sm }}>
                 <View style={{ flexDirection: 'row', gap: spacing.sm }}>
                   <View style={{ flex: 1, minWidth: 0 }}>
-                    <Button title="View Resume" variant="primary" icon="eye-outline" compact onPress={() => setPdfViewerOpen(true)} />
+                    <Button title="View Resume" variant="primary" icon="eye-outline" compact onPress={() => previewOrDownloadResume('preview')} />
                   </View>
                   <View style={{ flex: 1, minWidth: 0 }}>
                     <Button title="Download PDF" variant="outline" icon="download-outline" compact onPress={() => previewOrDownloadResume('download')} />
@@ -1569,11 +1545,6 @@ function ProfileForm() {
         onApply={applyExtracted}
       />
 
-      <PdfViewerModal
-        visible={pdfViewerOpen}
-        onClose={() => setPdfViewerOpen(false)}
-      />
-
       <Modal
         visible={photoPreviewOpen && Boolean(candidate.photoUrl)}
         transparent
@@ -1683,19 +1654,6 @@ function ReadRow({ label, value }: { label: string; value: string }) {
 }
 
 const styles = StyleSheet.create({
-  headerTopRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  menuBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: 'rgba(255,255,255,0.14)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   heroRow: { flexDirection: 'row', alignItems: 'center' },
   cameraBadge: {
     position: 'absolute',
@@ -1735,11 +1693,25 @@ const styles = StyleSheet.create({
 });
 
 export default function Profile() {
+  const router = useRouter();
+  const { candidate } = useAuth();
   return (
     <ScreenBackground>
-      <AuthGate>
+      {candidate ? (
         <ProfileForm />
-      </AuthGate>
+      ) : (
+        <View style={{ flex: 1 }}>
+          <AppHeader
+            title="Profile"
+            actionIcon="settings-outline"
+            actionLabel="Open settings"
+            onAction={() => router.push('/settings')}
+          />
+          <AuthGate>
+            <ProfileForm />
+          </AuthGate>
+        </View>
+      )}
     </ScreenBackground>
   );
 }

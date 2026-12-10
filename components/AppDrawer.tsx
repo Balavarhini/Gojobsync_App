@@ -303,8 +303,8 @@ function DrawerContent({
           <DrawerRow
             icon="chatbubbles-outline"
             label="Chat for Help"
-            active={pathname === '/messages'}
-            onPress={() => go('/messages')}
+            active={pathname === '/help-center'}
+            onPress={() => go('/help-center')}
           />
 
           <SectionLabel label="CAREER TOOLS" />

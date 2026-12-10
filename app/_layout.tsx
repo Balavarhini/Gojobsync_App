@@ -72,9 +72,10 @@ function RootNavigator() {
       >
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="job/[id]" options={{ title: 'Job details' }} />
+        <Stack.Screen name="notifications" options={{ headerShown: false }} />
         <Stack.Screen name="settings" options={{ title: t('settings.title') }} />
         <Stack.Screen name="packages" options={{ title: 'Career Packages' }} />
-        <Stack.Screen name="help-center" options={{ title: t('settings.helpCenter') }} />
+        <Stack.Screen name="help-center" options={{ headerShown: false }} />
         <Stack.Screen name="faqs" options={{ title: t('settings.faqs') }} />
         <Stack.Screen
           name="login"

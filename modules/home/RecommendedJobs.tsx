@@ -3,6 +3,7 @@ import React from 'react';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Avatar } from '../../components/ui';
 import { formatSalaryDisplay } from '../../lib/api';
+import { useTheme } from '../../lib/theme';
 import { RecommendedJobItem } from './useHomeData';
 
 export function RecommendedJobs({
@@ -14,14 +15,15 @@ export function RecommendedJobs({
   onPressJob: (jobId: string) => void;
   onPressSeeAll: () => void;
 }) {
+  const { colors, shadows } = useTheme();
   if (!jobs.length) return null;
 
   return (
     <View style={styles.section}>
       <View style={styles.headerRow}>
-        <Text style={styles.sectionTitle}>Recommended for you</Text>
+        <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>Recommended for you</Text>
         <TouchableOpacity onPress={onPressSeeAll} hitSlop={8}>
-          <Text style={styles.seeAll}>See all</Text>
+          <Text style={[styles.seeAll, { color: colors.primary }]}>See all</Text>
         </TouchableOpacity>
       </View>
 
@@ -38,31 +40,31 @@ export function RecommendedJobs({
               key={job.id}
               activeOpacity={0.85}
               onPress={() => onPressJob(job.id)}
-              style={styles.card}
+              style={[styles.card, shadows.card, { backgroundColor: colors.card, borderColor: colors.cardBorder }]}
             >
               <View style={styles.cardTop}>
                 <Avatar name={company} size={40} tone="lightBlue" />
-                <View style={styles.matchBadge}>
-                  <Text style={styles.matchText}>{job.matchPercent}% match</Text>
+                <View style={[styles.matchBadge, { backgroundColor: colors.accent }]}>
+                  <Text style={[styles.matchText, { color: colors.primaryDark }]}>{job.matchPercent}% match</Text>
                 </View>
               </View>
 
-              <Text style={styles.jobTitle} numberOfLines={2}>
+              <Text style={[styles.jobTitle, { color: colors.textPrimary }]} numberOfLines={2}>
                 {job.title}
               </Text>
-              <Text style={styles.company} numberOfLines={1}>
+              <Text style={[styles.company, { color: colors.textSecondary }]} numberOfLines={1}>
                 {company}
               </Text>
 
               <View style={styles.bottomBlock}>
                 <View style={styles.metaRow}>
-                  <Ionicons name="location-outline" size={14} color="#5B6475" />
-                  <Text style={styles.metaText} numberOfLines={1}>
+                  <Ionicons name="location-outline" size={14} color={colors.textSecondary} />
+                  <Text style={[styles.metaText, { color: colors.textSecondary }]} numberOfLines={1}>
                     {job.location || 'India'}
                   </Text>
                 </View>
 
-                <Text style={styles.salary} numberOfLines={1}>
+                <Text style={[styles.salary, { color: colors.teal }]} numberOfLines={1}>
                   {salaryText || 'Salary not disclosed'}
                 </Text>
               </View>
@@ -88,12 +90,10 @@ const styles = StyleSheet.create({
   sectionTitle: {
     fontFamily: 'Inter_700Bold',
     fontSize: 18,
-    color: '#1F3266',
   },
   seeAll: {
     fontFamily: 'Inter_600SemiBold',
     fontSize: 13,
-    color: '#2BB3B8',
   },
   scrollContent: {
     paddingHorizontal: 16,
@@ -102,15 +102,10 @@ const styles = StyleSheet.create({
   card: {
     width: 260,
     minHeight: 186,
-    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
     borderRadius: 16,
     padding: 16,
     justifyContent: 'space-between',
-    shadowColor: '#0F1C3C',
-    shadowOffset: { width: 0, height: 5 },
-    shadowOpacity: 0.07,
-    shadowRadius: 12,
-    elevation: 4,
   },
   cardTop: {
     flexDirection: 'row',
@@ -119,7 +114,6 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   matchBadge: {
-    backgroundColor: '#98E8DE',
     borderRadius: 999,
     paddingHorizontal: 10,
     paddingVertical: 4,
@@ -127,19 +121,16 @@ const styles = StyleSheet.create({
   matchText: {
     fontFamily: 'Inter_700Bold',
     fontSize: 11,
-    color: '#1F3266',
   },
   jobTitle: {
     fontFamily: 'Inter_700Bold',
     fontSize: 15,
-    color: '#1F3266',
     lineHeight: 20,
     minHeight: 40,
   },
   company: {
     fontFamily: 'Inter_500Medium',
     fontSize: 13,
-    color: '#5B6475',
     marginTop: 4,
   },
   bottomBlock: {
@@ -154,12 +145,10 @@ const styles = StyleSheet.create({
     flex: 1,
     fontFamily: 'Inter_400Regular',
     fontSize: 12,
-    color: '#5B6475',
   },
   salary: {
     fontFamily: 'Inter_700Bold',
     fontSize: 13,
-    color: '#1D6C84',
     marginTop: 6,
   },
 });

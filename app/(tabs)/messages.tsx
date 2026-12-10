@@ -73,7 +73,7 @@ function parseJobAlert(message: string): ParsedJobAlert | null {
 
 function Chat() {
   const router = useRouter();
-  const { refreshUnreadMessages } = useAuth();
+  const { candidate, refreshUnreadMessages } = useAuth();
   const { colors, brand, radius, spacing, typography, shadows, fontFamily } = useTheme();
   const [msgs, setMsgs] = useState<Message[] | null>(null);
   const [text, setText] = useState('');
@@ -83,6 +83,10 @@ function Chat() {
   const list = useRef<FlatList>(null);
 
   const load = useCallback(async () => {
+    if (candidate?.emailVerified === false) {
+      setMsgs([]);
+      return;
+    }
     try {
       setErr('');
       setMsgs(await api<Message[]>('/api/mobile/messages?markRead=true'));
@@ -90,7 +94,7 @@ function Chat() {
     } catch (e: any) {
       setErr(e.message);
     }
-  }, [refreshUnreadMessages]);
+  }, [candidate?.emailVerified, refreshUnreadMessages]);
 
   useFocusEffect(useCallback(() => { load(); }, [load]));
 
@@ -117,6 +121,18 @@ function Chat() {
   }, [msgs, search]);
 
   if (err) return <ErrorBox text={err} onRetry={load} />;
+  if (candidate?.emailVerified === false) {
+    return (
+      <View style={[styles.center, { padding: 24 }]}>
+        <Text style={{ color: colors.textPrimary, textAlign: 'center', marginBottom: 14 }}>
+          Verify your email to access messages.
+        </Text>
+        <Pressable onPress={() => router.push('/verify-email')}>
+          <Text style={{ color: colors.primary, fontWeight: '700' }}>Verify now</Text>
+        </Pressable>
+      </View>
+    );
+  }
   if (!msgs) {
     return (
       <View style={[styles.center, { backgroundColor: 'transparent' }]}>

@@ -9,10 +9,10 @@ import {
   Button,
   Chip,
   ErrorBox,
-  GradientHeader,
   ScreenBackground,
   SectionHeader,
 } from '../../components/ui';
+import { AppHeader } from '../../components/AppHeader';
 import { api, ApiError, Job } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { showAlert, showRequestErrorAlert, showToast } from '../../lib/feedback';
@@ -42,12 +42,24 @@ export default function JobDetail() {
   };
   useEffect(load, [id]);
 
-  if (err) return <ErrorBox text={err} onRetry={load} />;
+  if (err) {
+    return (
+      <ScreenBackground>
+        <Stack.Screen options={{ headerShown: false }} />
+        <AppHeader title="Job details" onBack={() => router.back()} />
+        <ErrorBox text={err} onRetry={load} />
+      </ScreenBackground>
+    );
+  }
   if (!job) {
     return (
-      <View style={[styles.center, { backgroundColor: colors.background }]}>
-        <ActivityIndicator size="large" color={colors.primary} />
-      </View>
+      <ScreenBackground>
+        <Stack.Screen options={{ headerShown: false }} />
+        <AppHeader title="Job details" onBack={() => router.back()} />
+        <View style={[styles.center, { backgroundColor: 'transparent' }]}>
+          <ActivityIndicator size="large" color={colors.primary} />
+        </View>
+      </ScreenBackground>
     );
   }
 
@@ -131,10 +143,10 @@ export default function JobDetail() {
 
   return (
     <ScreenBackground>
-      <Stack.Screen options={{ title: company }} />
+      <Stack.Screen options={{ headerShown: false }} />
 
       <ScrollView style={{ flex: 1, backgroundColor: 'transparent' }} contentContainerStyle={{ paddingBottom: 120 }}>
-        <GradientHeader includeTopInset={false} style={{ paddingTop: spacing.xl }}>
+        <AppHeader title="Job details" subtitle={company} onBack={() => router.back()}>
           <View style={styles.heroRow}>
             <Avatar name={company} size={56} tone="lightBlue" />
             <View style={{ flex: 1, marginLeft: spacing.md }}>
@@ -154,7 +166,7 @@ export default function JobDetail() {
               <Badge label="Applied" tone="success" icon="checkmark-circle" />
             </View>
           ) : null}
-        </GradientHeader>
+        </AppHeader>
 
         <View style={{ padding: spacing.lg, gap: spacing.lg }}>
           <View style={[styles.pillRow, { gap: spacing.sm }]}>

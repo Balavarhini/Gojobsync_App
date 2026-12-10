@@ -397,7 +397,13 @@ function SettingsBody() {
   const cycleTheme = () => {
     const order: ThemePreference[] = ['system', 'light', 'dark'];
     const next = order[(order.indexOf(preference) + 1) % order.length];
-    setPreference(next);
+    setPreference(next).catch(() => {
+      showAlert({
+        type: 'error',
+        title: 'Could not save theme',
+        message: 'Your theme preference could not be saved. Please try again.',
+      });
+    });
   };
 
   if (loading) {

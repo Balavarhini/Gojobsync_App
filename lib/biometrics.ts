@@ -1,8 +1,5 @@
 import * as LocalAuthentication from 'expo-local-authentication';
-import * as SecureStore from 'expo-secure-store';
-
-const BIO_ENABLED_KEY = 'jobsync_bio_enabled';
-const BIO_TOKEN_KEY = 'jobsync_bio_token';
+import { getItem, removeItem, saveItem, STORAGE_KEYS } from './secureStorage';
 
 export type BiometricStatus = {
   available: boolean;
@@ -57,8 +54,8 @@ export async function getBiometricStatus(): Promise<BiometricStatus> {
 
 export async function isBiometricLoginEnabled(): Promise<boolean> {
   try {
-    const flag = await SecureStore.getItemAsync(BIO_ENABLED_KEY);
-    const token = await SecureStore.getItemAsync(BIO_TOKEN_KEY);
+    const flag = await getItem(STORAGE_KEYS.BIOMETRIC_ENABLED);
+    const token = await getItem(STORAGE_KEYS.BIOMETRIC_TOKEN);
     return flag === 'true' && Boolean(token);
   } catch {
     return false;
@@ -80,14 +77,14 @@ export async function enableBiometricLogin(currentToken: string): Promise<{ ok: 
     return { ok: false, error: 'Biometric authentication was cancelled or failed.' };
   }
 
-  await SecureStore.setItemAsync(BIO_ENABLED_KEY, 'true');
-  await SecureStore.setItemAsync(BIO_TOKEN_KEY, currentToken);
+  await saveItem(STORAGE_KEYS.BIOMETRIC_ENABLED, 'true');
+  await saveItem(STORAGE_KEYS.BIOMETRIC_TOKEN, currentToken);
   return { ok: true };
 }
 
 export async function disableBiometricLogin(): Promise<void> {
-  await SecureStore.deleteItemAsync(BIO_ENABLED_KEY);
-  await SecureStore.deleteItemAsync(BIO_TOKEN_KEY);
+  await removeItem(STORAGE_KEYS.BIOMETRIC_ENABLED);
+  await removeItem(STORAGE_KEYS.BIOMETRIC_TOKEN);
 }
 
 export async function authenticateWithBiometrics(): Promise<{ ok: true; token: string } | { ok: false; error: string }> {
@@ -97,7 +94,7 @@ export async function authenticateWithBiometrics(): Promise<{ ok: true; token: s
     return { ok: false, error: status.reason || 'Biometric login is unavailable.' };
   }
 
-  const token = await SecureStore.getItemAsync(BIO_TOKEN_KEY);
+  const token = await getItem(STORAGE_KEYS.BIOMETRIC_TOKEN);
   if (!token) {
     await disableBiometricLogin();
     return { ok: false, error: 'No saved biometric session. Please log in with email and password.' };

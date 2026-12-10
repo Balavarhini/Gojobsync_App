@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import React from 'react';
 import { Linking, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { showAlert } from '../../lib/feedback';
+import { useTheme } from '../../lib/theme';
 import { UpcomingInterviewItem } from './useHomeData';
 
 export function UpcomingInterview({
@@ -9,6 +10,7 @@ export function UpcomingInterview({
 }: {
   interview: UpcomingInterviewItem | null;
 }) {
+  const { colors, shadows } = useTheme();
   if (!interview) return null;
 
   const handleJoin = () => {
@@ -31,28 +33,28 @@ export function UpcomingInterview({
 
   return (
     <View style={styles.section}>
-      <Text style={styles.sectionTitle}>Upcoming interview</Text>
-      <View style={styles.card}>
-        <View style={styles.dateBox}>
-          <Text style={styles.dateMonth}>{interview.dateMonth}</Text>
-          <Text style={styles.dateDay}>{interview.dateDay}</Text>
+      <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>Upcoming interview</Text>
+      <View style={[styles.card, shadows.card, { backgroundColor: colors.card, borderColor: colors.cardBorder }]}>
+        <View style={[styles.dateBox, { borderColor: colors.accent }]}>
+          <Text style={[styles.dateMonth, { color: colors.primary }]}>{interview.dateMonth}</Text>
+          <Text style={[styles.dateDay, { color: colors.textPrimary }]}>{interview.dateDay}</Text>
         </View>
 
         <View style={styles.info}>
-          <Text style={styles.jobTitle} numberOfLines={1}>
+          <Text style={[styles.jobTitle, { color: colors.textPrimary }]} numberOfLines={1}>
             {interview.jobTitle}
           </Text>
-          <Text style={styles.company} numberOfLines={1}>
+          <Text style={[styles.company, { color: colors.textSecondary }]} numberOfLines={1}>
             {interview.company}
           </Text>
           <View style={styles.timeRow}>
-            <Ionicons name="time-outline" size={13} color="#1D6C84" />
-            <Text style={styles.timeText}>{interview.timeText}</Text>
+            <Ionicons name="time-outline" size={13} color={colors.primary} />
+            <Text style={[styles.timeText, { color: colors.primary }]}>{interview.timeText}</Text>
           </View>
         </View>
 
-        <TouchableOpacity activeOpacity={0.85} onPress={handleJoin} style={styles.joinBtn}>
-          <Text style={styles.joinBtnText}>Join</Text>
+        <TouchableOpacity activeOpacity={0.85} onPress={handleJoin} style={[styles.joinBtn, { backgroundColor: colors.accent }]}>
+          <Text style={[styles.joinBtnText, { color: colors.primaryDark }]}>Join</Text>
         </TouchableOpacity>
       </View>
     </View>
@@ -67,41 +69,31 @@ const styles = StyleSheet.create({
   sectionTitle: {
     fontFamily: 'Inter_700Bold',
     fontSize: 18,
-    color: '#1F3266',
     marginBottom: 12,
   },
   card: {
-    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
     borderRadius: 16,
     padding: 14,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    shadowColor: '#0F1C3C',
-    shadowOffset: { width: 0, height: 5 },
-    shadowOpacity: 0.06,
-    shadowRadius: 12,
-    elevation: 3,
   },
   dateBox: {
     width: 52,
     height: 56,
     borderRadius: 12,
-    backgroundColor: '#E6FAF7',
     borderWidth: 1,
-    borderColor: '#98E8DE',
     alignItems: 'center',
     justifyContent: 'center',
   },
   dateMonth: {
     fontFamily: 'Inter_700Bold',
     fontSize: 11,
-    color: '#1D6C84',
   },
   dateDay: {
     fontFamily: 'Inter_800ExtraBold',
     fontSize: 19,
-    color: '#1F3266',
   },
   info: {
     flex: 1,
@@ -109,12 +101,10 @@ const styles = StyleSheet.create({
   jobTitle: {
     fontFamily: 'Inter_700Bold',
     fontSize: 15,
-    color: '#1F3266',
   },
   company: {
     fontFamily: 'Inter_400Regular',
     fontSize: 13,
-    color: '#5B6475',
     marginTop: 2,
   },
   timeRow: {
@@ -126,10 +116,8 @@ const styles = StyleSheet.create({
   timeText: {
     fontFamily: 'Inter_600SemiBold',
     fontSize: 12,
-    color: '#1D6C84',
   },
   joinBtn: {
-    backgroundColor: '#98E8DE',
     borderRadius: 12,
     paddingHorizontal: 16,
     paddingVertical: 10,
@@ -137,7 +125,6 @@ const styles = StyleSheet.create({
   joinBtnText: {
     fontFamily: 'Inter_700Bold',
     fontSize: 13,
-    color: '#1F3266',
   },
 });
 

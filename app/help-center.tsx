@@ -3,7 +3,8 @@ import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
 import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Button, GradientHeader } from '../components/ui';
+import { AppHeader } from '../components/AppHeader';
+import { Button } from '../components/ui';
 import { showAlert } from '../lib/feedback';
 import { useTheme } from '../lib/theme';
 
@@ -88,7 +89,7 @@ const HELP_CATEGORIES: {
 export default function HelpCenterScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { colors, brand, radius, spacing, typography, shadows, fontFamily } = useTheme();
+  const { colors, radius, spacing, typography, shadows, fontFamily } = useTheme();
   const [expanded, setExpanded] = useState<string | null>('Account & Profile');
 
   const contactSupport = () => {
@@ -106,17 +107,7 @@ export default function HelpCenterScreen() {
       style={{ flex: 1, backgroundColor: colors.background }}
       contentContainerStyle={{ paddingBottom: insets.bottom + spacing.xxxl }}
     >
-      <GradientHeader includeTopInset={false} style={{ paddingTop: spacing.xl }}>
-        <Text style={[typography.caption, { color: brand.lightBlue300, fontFamily: fontFamily.bold }]}>
-          GOJOBSYNC SUPPORT
-        </Text>
-        <Text style={[typography.title, { color: '#FFFFFF', marginTop: 4 }]}>
-          How can we help you?
-        </Text>
-        <Text style={[typography.body, { color: brand.lightBlue100, marginTop: spacing.xs }]}>
-          Browse help topics below or reach out to our support team.
-        </Text>
-      </GradientHeader>
+      <AppHeader title="Help & Support" subtitle="Browse help topics or contact our team." onBack={() => router.back()} />
 
       <View style={{ padding: spacing.lg, gap: spacing.md }}>
         {HELP_CATEGORIES.map((cat) => {
@@ -206,6 +197,9 @@ export default function HelpCenterScreen() {
           <Text style={[typography.caption, { color: colors.textSecondary }]}>
             Contact our team at {SUPPORT_EMAIL} or browse frequently asked questions.
           </Text>
+          <View style={{ marginTop: spacing.xs }}>
+            <Button title="Chat for help" icon="chatbubble-ellipses-outline" onPress={() => router.push('/messages')} />
+          </View>
           <View style={{ flexDirection: 'row', gap: spacing.sm, marginTop: spacing.xs }}>
             <View style={{ flex: 1 }}>
               <Button title="Browse FAQs" variant="outline" onPress={() => router.push('/faqs')} />

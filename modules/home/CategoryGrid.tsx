@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import React from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { useTheme } from '../../lib/theme';
 
 export type CategoryItem = {
   label: string;
@@ -27,13 +28,14 @@ export function CategoryGrid({
   onSelectCategory: (cat: CategoryItem) => void;
   onPressSeeAll?: () => void;
 }) {
+  const { colors, shadows } = useTheme();
   return (
     <View style={styles.section}>
       <View style={styles.headerRow}>
-        <Text style={styles.sectionTitle}>Browse by category</Text>
+        <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>Browse by category</Text>
         {onPressSeeAll ? (
           <TouchableOpacity onPress={onPressSeeAll} hitSlop={8}>
-            <Text style={styles.seeAll}>See all</Text>
+            <Text style={[styles.seeAll, { color: colors.primary }]}>See all</Text>
           </TouchableOpacity>
         ) : null}
       </View>
@@ -43,12 +45,12 @@ export function CategoryGrid({
             key={cat.label}
             activeOpacity={0.8}
             onPress={() => onSelectCategory(cat)}
-            style={styles.tile}
+            style={[styles.tile, shadows.card, { backgroundColor: colors.card, borderColor: colors.cardBorder }]}
           >
-            <View style={styles.iconCircle}>
-              <Ionicons name={cat.icon} size={20} color="#1F3266" />
+            <View style={[styles.iconCircle, { backgroundColor: colors.primaryTint }]}>
+              <Ionicons name={cat.icon} size={20} color={colors.primary} />
             </View>
-            <Text style={styles.label} numberOfLines={1}>
+            <Text style={[styles.label, { color: colors.textPrimary }]} numberOfLines={1}>
               {cat.label}
             </Text>
           </TouchableOpacity>
@@ -72,12 +74,10 @@ const styles = StyleSheet.create({
   sectionTitle: {
     fontFamily: 'Inter_700Bold',
     fontSize: 18,
-    color: '#1F3266',
   },
   seeAll: {
     fontFamily: 'Inter_600SemiBold',
     fontSize: 13,
-    color: '#2BB3B8',
   },
   grid: {
     flexDirection: 'row',
@@ -88,22 +88,16 @@ const styles = StyleSheet.create({
     width: '23%',
     flexGrow: 1,
     minWidth: 74,
-    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
     borderRadius: 16,
     paddingVertical: 14,
     paddingHorizontal: 6,
     alignItems: 'center',
-    shadowColor: '#0F1C3C',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.05,
-    shadowRadius: 10,
-    elevation: 3,
   },
   iconCircle: {
     width: 40,
     height: 40,
     borderRadius: 12,
-    backgroundColor: '#E6FAF7',
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 8,
@@ -111,7 +105,6 @@ const styles = StyleSheet.create({
   label: {
     fontFamily: 'Inter_600SemiBold',
     fontSize: 12,
-    color: '#1F3266',
     textAlign: 'center',
   },
 });

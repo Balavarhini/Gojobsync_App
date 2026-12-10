@@ -38,6 +38,15 @@ export default function Login() {
   const [otp, setOtp] = useState('');
   const [cooldown, setCooldown] = useState(0);
 
+  const showUnexpectedLoginError = (error: unknown) => {
+    console.error('Login failed due to an unexpected error.', error);
+    showAlert({
+      type: 'error',
+      title: 'Login failed',
+      message: 'Something went wrong. Please try again.',
+    });
+  };
+
   useEffect(() => {
     Promise.all([isBiometricLoginEnabled(), getBiometricStatus()]).then(([enabled, status]) => {
       if (enabled && status.available && status.enrolled) {
@@ -69,32 +78,26 @@ export default function Login() {
         setCooldown(res.cooldownSeconds);
         return;
       }
-      router.back();
+      if (!res.emailVerified) {
+        router.replace({ pathname: '/verify-email', params: { email: res.email } });
+        return;
+      }
+      if (router.canGoBack()) router.back();
+      else router.replace('/');
     } catch (e: any) {
-      if (e instanceof ApiError && e.status === 403 && String(e.message).toLowerCase().includes('verify your email')) {
-        showAlert({
-          type: 'info',
-          title: 'Email verification required',
-          message: e.message,
-          primaryText: 'Resend verification email',
-          onPrimary: () =>
-            router.push({
-              pathname: '/verify-email',
-              params: { status: 'pending', email: email.trim() },
-            }),
-          secondaryText: 'Cancel',
-        });
+      if (e instanceof ApiError && e.code === 'EMAIL_NOT_VERIFIED') {
+        router.replace({ pathname: '/verify-email', params: { email } });
       } else if (e instanceof ApiError && (e.status === 401 || e.status === 400)) {
         showAlert({
           type: 'error',
           title: 'Login failed',
-          message: 'The email or password is incorrect. Please try again.',
+          message: 'The email or password is incorrect.',
           primaryText: 'Try again',
           secondaryText: 'Forgot password?',
           onSecondary: () => router.push('/forgot-password'),
         });
       } else {
-        showRequestErrorAlert(e, { title: 'Login failed', onRetry: submit });
+        showUnexpectedLoginError(e);
       }
     } finally {
       setBusy(false);
@@ -112,10 +115,19 @@ export default function Login() {
     }
     setBusy(true);
     try {
-      await verify2FA(twoFactorState.candidateId, otp);
-      router.back();
+      const result = await verify2FA(twoFactorState.candidateId, otp);
+      if (!result.emailVerified) {
+        router.replace({ pathname: '/verify-email', params: { email: result.email } });
+        return;
+      }
+      if (router.canGoBack()) router.back();
+      else router.replace('/');
     } catch (e: any) {
-      showRequestErrorAlert(e, { title: 'Verification failed', onRetry: submitOtp });
+      if (e instanceof ApiError) {
+        showRequestErrorAlert(e, { title: 'Verification failed', onRetry: submitOtp });
+      } else {
+        showUnexpectedLoginError(e);
+      }
     } finally {
       setBusy(false);
     }
@@ -145,10 +157,19 @@ export default function Login() {
   const handleBiometricLogin = async () => {
     setBusy(true);
     try {
-      await loginWithBiometrics();
-      router.back();
+      const result = await loginWithBiometrics();
+      if (!result.emailVerified) {
+        router.replace({ pathname: '/verify-email', params: { email: result.email } });
+        return;
+      }
+      if (router.canGoBack()) router.back();
+      else router.replace('/');
     } catch (e: any) {
-      showRequestErrorAlert(e, { title: 'Biometric login failed' });
+      if (e instanceof ApiError) {
+        showRequestErrorAlert(e, { title: 'Biometric login failed' });
+      } else {
+        showUnexpectedLoginError(e);
+      }
       setBioReady(false);
     } finally {
       setBusy(false);
