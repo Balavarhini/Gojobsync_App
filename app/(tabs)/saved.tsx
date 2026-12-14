@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { FlatList, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { AppHeader } from '../../components/AppHeader';
@@ -19,17 +19,22 @@ function SavedList() {
   const [err, setErr] = useState('');
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<(typeof SAVED_FILTERS)[number]>('All');
+  const lastFetchedAtRef = useRef(0);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (force = false) => {
+    if (!force && lastFetchedAtRef.current > 0 && Date.now() - lastFetchedAtRef.current < 60_000) {
+      return;
+    }
     try {
       setErr('');
       setJobs(await api<Job[]>('/api/mobile/saved'));
+      lastFetchedAtRef.current = Date.now();
     } catch (e: any) {
       setErr(e.message);
     }
   }, []);
 
-  useFocusEffect(useCallback(() => { load(); }, [load]));
+  useFocusEffect(useCallback(() => { load(false); }, [load]));
 
   const visible = useMemo(() => {
     if (!jobs) return [];

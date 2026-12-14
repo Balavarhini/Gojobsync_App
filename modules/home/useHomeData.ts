@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, Application, Candidate, Job, parseSkills } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { showRequestErrorAlert } from '../../lib/feedback';
@@ -79,17 +79,19 @@ export function useHomeData() {
   const [jobs, setJobs] = useState<Job[]>([]);
   const [applications, setApplications] = useState<Application[]>([]);
   const [nearbyCount, setNearbyCount] = useState<number>(0);
+  const hasLoadedRef = useRef(false);
 
+  const candidateId = candidate?.id || '';
   const savedLocation = (candidate?.city || candidate?.location || '').trim();
 
   const load = useCallback(
     async (isRefresh = false) => {
       if (isRefresh) setRefreshing(true);
-      else setLoading(true);
+      else if (!hasLoadedRef.current) setLoading(true);
 
       try {
-        const jobsPromise = api<JobsPageResponse>('/api/mobile/jobs?page=1&limit=40');
-        const appsPromise = candidate
+        const jobsPromise = api<JobsPageResponse>('/api/mobile/jobs?page=1&limit=20');
+        const appsPromise = candidateId
           ? api<Application[]>('/api/mobile/applications').catch(() => [] as Application[])
           : Promise.resolve([] as Application[]);
         const nearbyPromise = savedLocation
@@ -109,8 +111,9 @@ export function useHomeData() {
         setJobs(Array.isArray(jobsRes?.jobs) ? jobsRes.jobs : []);
         setApplications(Array.isArray(appsRes) ? appsRes : []);
         setNearbyCount(nearTotal);
+        hasLoadedRef.current = true;
 
-        if (isRefresh && candidate) {
+        if (isRefresh && candidateId) {
           refreshProfile().catch(() => {});
           refreshUnreadMessages().catch(() => {});
         }
@@ -124,7 +127,7 @@ export function useHomeData() {
         setRefreshing(false);
       }
     },
-    [candidate, refreshProfile, refreshUnreadMessages, savedLocation]
+    [candidateId, refreshProfile, refreshUnreadMessages, savedLocation]
   );
 
   useEffect(() => {

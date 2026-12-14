@@ -1,6 +1,20 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, Platform } from 'react-native';
-import { api, ApiError, Application, Candidate, Job, loadToken, Message, parseSkills, saveToken } from './api';
+import { router } from 'expo-router';
+import {
+  api,
+  ApiError,
+  Application,
+  Candidate,
+  clearAllAuthStorage,
+  decodeTokenCandidateId,
+  Job,
+  loadToken,
+  Message,
+  parseSkills,
+  resolveMediaUrl,
+  saveToken,
+} from './api';
 import { authenticateWithBiometrics, disableBiometricLogin } from './biometrics';
 import { registerForPushNotificationsAfterLogin, unregisterPushTokenBeforeLogout } from './notifications';
 import { getItem, saveItem, STORAGE_KEYS } from './secureStorage';
@@ -29,6 +43,7 @@ type Ctx = {
   markMessageRead: (messageId: string) => Promise<void>;
   markAllMessagesRead: () => Promise<void>;
   verifyEmailOtp: (email: string, otp: string) => Promise<void>;
+  completeAlreadyVerified: (opts?: { token?: string; user?: Candidate | null }) => Promise<boolean>;
   login: (email: string, password: string) => Promise<LoginResult>;
   verify2FA: (candidateId: string, otp: string) => Promise<VerificationStatus>;
   loginWithBiometrics: () => Promise<VerificationStatus>;
@@ -94,7 +109,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [unreadMessages, setUnreadMessages] = useState(0);
   const [readMessageIds, setReadMessageIds] = useState<Set<string>>(new Set());
   const candidateRef = useRef<Candidate | null>(null);
-  const refreshListsRef = useRef<() => Promise<void>>(async () => {});
+  const refreshListsRef = useRef<() => Promise<void>>(async () => { });
   candidateRef.current = candidate;
 
   const broadcastSync = useCallback((updated: Candidate) => {
@@ -152,11 +167,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const verifyEmailOtp = useCallback(async (email: string, otp: string) => {
     const normalizedEmail = email.trim().toLowerCase();
-    const result = await api<{ token: string }>('/api/mobile/auth/verify-email-otp', {
-      method: 'POST',
-      body: { email: normalizedEmail, otp: otp.trim() },
-    });
-    await saveToken(result.token);
+    const result = await api<{ token?: string; candidate?: Candidate; user?: Candidate }>(
+      '/api/mobile/auth/verify-email-otp',
+      {
+        method: 'POST',
+        body: { email: normalizedEmail, otp: otp.trim() },
+      }
+    );
+    if (result.token) {
+      await saveToken(result.token);
+    }
     try {
       const profile = await api<Candidate>('/api/mobile/me');
       const fresh = { ...profile, emailVerified: profile.emailVerified === true };
@@ -165,28 +185,75 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       refreshListsRef.current();
       registerForPushNotificationsAfterLogin();
     } catch (error) {
+      const fallbackUser = result.user || result.candidate;
+      if (result.token && fallbackUser) {
+        const fresh = { ...fallbackUser, emailVerified: true };
+        candidateRef.current = fresh;
+        setCandidate(fresh);
+        refreshListsRef.current();
+        registerForPushNotificationsAfterLogin();
+        return;
+      }
       await saveToken(null);
       throw error;
     }
   }, []);
 
+  const completeAlreadyVerified = useCallback(
+    async (opts?: { token?: string; user?: Candidate | null }): Promise<boolean> => {
+      if (opts?.token) {
+        await saveToken(opts.token);
+      }
+      const existingToken = opts?.token || (await loadToken());
+      if (!existingToken) {
+        return false;
+      }
+      try {
+        const profile = await api<Candidate>('/api/mobile/me');
+        const fresh = { ...profile, emailVerified: profile.emailVerified === true };
+        if (!fresh.emailVerified) return false;
+        candidateRef.current = fresh;
+        setCandidate(fresh);
+        refreshListsRef.current();
+        registerForPushNotificationsAfterLogin();
+        return true;
+      } catch {
+        if (opts?.token && opts?.user) {
+          const fresh = { ...opts.user, emailVerified: true };
+          candidateRef.current = fresh;
+          setCandidate(fresh);
+          refreshListsRef.current();
+          return true;
+        }
+        return false;
+      }
+    },
+    []
+  );
+
   const refreshLists = useCallback(async () => {
-    if (!candidateRef.current || candidateRef.current.emailVerified === false) return;
+    if (!candidateRef.current) return;
     try {
       const [saved, apps] = await Promise.all([
-        api<Job[]>('/api/mobile/saved'),
-        api<Application[]>('/api/mobile/applications'),
+        api<Job[]>('/api/mobile/saved').catch(() => [] as Job[]),
+        api<Application[]>('/api/mobile/applications').catch(() => [] as Application[]),
       ]);
       setSavedIds(new Set(saved.map((j) => j.id)));
       setAppliedIds(new Set(apps.map((a) => a.requirementId).filter(Boolean) as string[]));
-      refreshUnreadMessages();
+      if (candidateRef.current?.emailVerified !== false) {
+        refreshUnreadMessages().catch(() => { });
+      }
     } catch { /* non-fatal */ }
   }, [refreshUnreadMessages]);
   refreshListsRef.current = refreshLists;
 
   const refreshProfile = useCallback(async () => {
     const profile = await api<Candidate>('/api/mobile/me');
-    const next = { ...profile, emailVerified: profile.emailVerified === true };
+    const next = {
+      ...profile,
+      photoUrl: resolveMediaUrl(profile.photoUrl),
+      emailVerified: profile.emailVerified === true,
+    };
     candidateRef.current = next;
     setCandidate(next);
   }, []);
@@ -198,14 +265,26 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const t = await loadToken();
       if (t) {
         try {
+          const tokenUid = decodeTokenCandidateId(t);
           const profile = await api<Candidate>('/api/mobile/me');
-          const next = { ...profile, emailVerified: profile.emailVerified === true };
+          if (tokenUid && profile?.id && tokenUid !== profile.id) {
+            await clearAllAuthStorage();
+            candidateRef.current = null;
+            setCandidate(null);
+            return;
+          }
+          const next = {
+            ...profile,
+            photoUrl: resolveMediaUrl(profile.photoUrl),
+            emailVerified: profile.emailVerified === true,
+          };
           candidateRef.current = next;
           setCandidate(next);
           refreshLists();
         } catch (e: any) {
           if (e instanceof ApiError && (e.status === 401 || e.status === 403)) {
-            await saveToken(null);
+            await clearAllAuthStorage();
+            candidateRef.current = null;
             setCandidate(null);
           } else {
             throw e;
@@ -230,10 +309,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (!candidate?.id) return;
     let active = true;
 
+    let lastActiveSync = 0;
     const appSub = AppState.addEventListener('change', (nextState) => {
-      if (nextState === 'active' && active) {
-        refreshProfile().catch(() => {});
-        if (candidate.emailVerified !== false) refreshUnreadMessages().catch(() => {});
+      if (nextState === 'active' && active && Date.now() - lastActiveSync > 60_000) {
+        lastActiveSync = Date.now();
+        refreshProfile().catch(() => { });
+        if (candidate.emailVerified !== false) refreshUnreadMessages().catch(() => { });
       }
     });
 
@@ -243,7 +324,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         bc = new BroadcastChannel('jobsync_profile_sync');
         bc.onmessage = (ev) => {
           if (active && ev?.data?.type === 'profile_updated' && ev?.data?.candidateId === candidate.id) {
-            refreshProfile().catch(() => {});
+            refreshProfile().catch(() => { });
           }
         };
       } catch {
@@ -251,14 +332,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
     }
 
-    const timer = setInterval(() => {
-      if (active) refreshProfile().catch(() => {});
-    }, 15000);
-
     return () => {
       active = false;
       appSub.remove();
-      clearInterval(timer);
       try {
         bc?.close();
       } catch {
@@ -268,8 +344,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [candidate?.id, candidate?.emailVerified, refreshProfile, refreshUnreadMessages]);
 
   const login = useCallback(async (email: string, password: string): Promise<LoginResult> => {
+    await clearAllAuthStorage();
+    candidateRef.current = null;
+    setCandidate(null);
+    setSavedIds(new Set());
+    setAppliedIds(new Set());
+    setUnreadMessages(0);
+    setReadMessageIds(new Set());
+
     const r = await api<any>('/api/mobile/auth/login', {
-      method: 'POST', body: { email: email.trim(), password },
+      method: 'POST', body: { email: email.trim().toLowerCase(), password },
     });
     if (r?.requires2FA) {
       return {
@@ -280,36 +364,72 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       };
     }
     await saveToken(r.token);
-    const profile = await api<Candidate>('/api/mobile/me');
-    const user = { ...profile, emailVerified: profile.emailVerified === true };
-    candidateRef.current = user;
-    setCandidate(user);
-    if (user.emailVerified) {
-      refreshLists();
+    const baseUser: Candidate = {
+      ...(r.candidate || {}),
+      photoUrl: resolveMediaUrl(r.candidate?.photoUrl),
+      email: r.candidate?.email || email.trim().toLowerCase(),
+      emailVerified: r.candidate?.emailVerified === true,
+    };
+    candidateRef.current = baseUser;
+    setCandidate(baseUser);
+
+    // Fetch full profile & lists in background with the new token; verify returned user matches token
+    api<Candidate>('/api/mobile/me')
+      .then((profile) => {
+        if (baseUser.id && profile?.id && profile.id !== baseUser.id) return;
+        const fresh = {
+          ...profile,
+          photoUrl: resolveMediaUrl(profile.photoUrl),
+          emailVerified: profile.emailVerified === true,
+        };
+        candidateRef.current = fresh;
+        setCandidate(fresh);
+      })
+      .catch(() => { });
+    refreshLists().catch(() => { });
+    if (baseUser.emailVerified) {
       registerForPushNotificationsAfterLogin();
     } else {
       setUnreadMessages(0);
     }
-    return { requires2FA: false, email: user.email || email, emailVerified: user.emailVerified };
+    return { requires2FA: false, email: baseUser.email, emailVerified: Boolean(baseUser.emailVerified) };
   }, [refreshLists]);
 
   const verify2FA = useCallback(async (candidateId: string, otp: string): Promise<VerificationStatus> => {
+    await clearAllAuthStorage();
+    candidateRef.current = null;
+    setCandidate(null);
+    setSavedIds(new Set());
+    setAppliedIds(new Set());
+    setUnreadMessages(0);
+    setReadMessageIds(new Set());
+
     const r = await api<{ token: string; candidate: Candidate }>('/api/mobile/auth/verify-2fa', {
       method: 'POST',
       body: { candidateId, otp: otp.trim() },
     });
     await saveToken(r.token);
-    const profile = await api<Candidate>('/api/mobile/me');
-    const user: Candidate = { ...profile, emailVerified: profile.emailVerified === true };
-    candidateRef.current = user;
-    setCandidate(user);
-    if (user.emailVerified) {
-      refreshLists();
+    const baseUser: Candidate = {
+      ...(r.candidate || {}),
+      emailVerified: r.candidate?.emailVerified === true,
+    };
+    candidateRef.current = baseUser;
+    setCandidate(baseUser);
+    api<Candidate>('/api/mobile/me')
+      .then((profile) => {
+        if (baseUser.id && profile?.id && profile.id !== baseUser.id) return;
+        const fresh = { ...profile, emailVerified: profile.emailVerified === true };
+        candidateRef.current = fresh;
+        setCandidate(fresh);
+      })
+      .catch(() => { });
+    refreshLists().catch(() => { });
+    if (baseUser.emailVerified) {
       registerForPushNotificationsAfterLogin();
     } else {
       setUnreadMessages(0);
     }
-    return { email: user.email, emailVerified: Boolean(user.emailVerified) };
+    return { email: baseUser.email, emailVerified: Boolean(baseUser.emailVerified) };
   }, [refreshLists]);
 
   const loginWithBiometrics = useCallback(async (): Promise<VerificationStatus> => {
@@ -337,26 +457,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const register: Ctx['register'] = useCallback(async (v) => {
     const res = await api<any>('/api/candidate-auth/register', { method: 'POST', body: v });
-    if (res?.verified === false || res?.requiresEmailVerification || res?.emailVerified === false) {
-      const verificationEmail = String(res.email || v.email).trim().toLowerCase();
-      await api('/api/mobile/auth/resend-verification', {
-        method: 'POST',
-        body: { email: verificationEmail },
-      });
-      return {
-        requiresEmailVerification: true,
-        email: verificationEmail,
-        message: res.message,
-      };
-    }
     await login(v.email, v.password);
-    return { requiresEmailVerification: false, email: v.email };
+    return {
+      requiresEmailVerification: Boolean(res?.verified === false || res?.requiresEmailVerification || res?.emailVerified === false),
+      email: String(res?.email || v.email).trim().toLowerCase(),
+      message: res?.message,
+    };
   }, [login]);
 
   const logout = useCallback(async () => {
     await unregisterPushTokenBeforeLogout();
-    await saveToken(null);
-    setCandidate(null); setSavedIds(new Set()); setAppliedIds(new Set()); setUnreadMessages(0);
+    await clearAllAuthStorage();
+    candidateRef.current = null;
+    setCandidate(null);
+    setSavedIds(new Set());
+    setAppliedIds(new Set());
+    setUnreadMessages(0);
+    setReadMessageIds(new Set());
+    router.replace('/login');
   }, []);
 
   const toggleSave = useCallback(async (jobId: string) => {
@@ -383,8 +501,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
     try {
       const updated = await api<Candidate>('/api/mobile/me', { method: 'PUT', body: patch });
-      setCandidate(updated);
-      broadcastSync(updated);
+      const normalized = {
+        ...updated,
+        photoUrl: resolveMediaUrl(updated.photoUrl),
+        emailVerified: updated.emailVerified === true,
+      };
+      candidateRef.current = normalized;
+      setCandidate(normalized);
+      broadcastSync(normalized);
     } catch (err) {
       setCandidate(prev); // rollback on backend error
       throw err;
@@ -393,11 +517,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const value = useMemo<Ctx>(() => ({
     candidate, booting, initError, retryInit: initializeApp, savedIds, appliedIds, unreadMessages, readMessageIds,
-    refreshUnreadMessages, markMessageRead, markAllMessagesRead, verifyEmailOtp,
+    refreshUnreadMessages, markMessageRead, markAllMessagesRead, verifyEmailOtp, completeAlreadyVerified,
     login, verify2FA, loginWithBiometrics,
     register, logout, toggleSave, apply, saveProfile, refreshProfile, refreshLists,
     profileComplete: isProfileComplete(candidate),
-  }), [candidate, booting, initError, initializeApp, savedIds, appliedIds, unreadMessages, readMessageIds, refreshUnreadMessages, markMessageRead, markAllMessagesRead, verifyEmailOtp, login, verify2FA, loginWithBiometrics, register, logout, toggleSave, apply, saveProfile, refreshProfile, refreshLists]);
+  }), [candidate, booting, initError, initializeApp, savedIds, appliedIds, unreadMessages, readMessageIds, refreshUnreadMessages, markMessageRead, markAllMessagesRead, verifyEmailOtp, completeAlreadyVerified, login, verify2FA, loginWithBiometrics, register, logout, toggleSave, apply, saveProfile, refreshProfile, refreshLists]);
 
   return <AuthCtx.Provider value={value}>{children}</AuthCtx.Provider>;
 }

@@ -7,15 +7,18 @@ export type ThemePreference = 'system' | 'light' | 'dark';
 type ThemePrefCtx = {
   preference: ThemePreference;
   setPreference: (p: ThemePreference) => Promise<void>;
+  themeLoaded: boolean;
 };
 
 const ThemePreferenceContext = createContext<ThemePrefCtx>({
   preference: 'system',
   setPreference: async () => { },
+  themeLoaded: false,
 });
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const [preference, setPreferenceState] = useState<ThemePreference>('system');
+  const [themeLoaded, setThemeLoaded] = useState(Platform.OS === 'web');
 
   useEffect(() => {
     if (Platform.OS === 'web' && typeof window !== 'undefined') {
@@ -23,6 +26,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       if (saved === 'light' || saved === 'dark' || saved === 'system') {
         setPreferenceState(saved);
       }
+      setThemeLoaded(true);
     } else {
       getItem(STORAGE_KEYS.THEME)
         .then((saved) => {
@@ -32,7 +36,8 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
         })
         .catch((error) => {
           console.error('Could not load the saved theme preference.', error);
-        });
+        })
+        .finally(() => setThemeLoaded(true));
     }
   }, []);
 
@@ -53,7 +58,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
 
   return React.createElement(
     ThemePreferenceContext.Provider,
-    { value: { preference, setPreference } },
+    { value: { preference, setPreference, themeLoaded } },
     children
   );
 }
@@ -368,7 +373,7 @@ export const lightColors: ThemeColors = {
 };
 
 export function useTheme() {
-  const { preference, setPreference } = useContext(ThemePreferenceContext);
+  const { preference, setPreference, themeLoaded } = useContext(ThemePreferenceContext);
   const systemScheme = useColorScheme();
   const isDark =
     preference === 'dark' || (preference === 'system' && systemScheme !== 'light');
@@ -378,6 +383,7 @@ export function useTheme() {
     isDark,
     preference,
     setPreference,
+    themeLoaded,
     colors,
     brand,
     spacing,

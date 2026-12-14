@@ -3,6 +3,12 @@ import { showAlert } from '../components/AppAlert';
 import { getItem, removeItem, saveItem, STORAGE_KEYS } from './secureStorage';
 
 export const API_URL = (process.env.EXPO_PUBLIC_API_URL || '').replace(/\/$/, '');
+
+export function resolveMediaUrl(url?: string | null): string | null {
+  if (!url) return null;
+  if (url.startsWith('/')) return `${API_URL}${url}`;
+  return url;
+}
 let memToken: string | null = null;
 let verificationAlertOpen = false;
 
@@ -27,6 +33,37 @@ export async function loadToken() {
     return null;
   }
 }
+export async function clearAllAuthStorage() {
+  memToken = null;
+  for (const key of [
+    STORAGE_KEYS.AUTH_TOKEN,
+    STORAGE_KEYS.READ_MESSAGES,
+    STORAGE_KEYS.EMAIL_VERIFIED,
+    STORAGE_KEYS.BIOMETRIC_ENABLED,
+    STORAGE_KEYS.BIOMETRIC_TOKEN,
+  ]) {
+    try {
+      await removeItem(key);
+    } catch {
+      /* ignore */
+    }
+  }
+}
+
+export function decodeTokenCandidateId(token: string | null): string | null {
+  if (!token) return null;
+  try {
+    const part = token.split('.')[1];
+    if (!part) return null;
+    const b64 = part.replace(/-/g, '+').replace(/_/g, '/');
+    const json = typeof atob === 'function' ? atob(b64) : '';
+    const parsed = json ? JSON.parse(json) : null;
+    return parsed?.candidateId || parsed?.id || null;
+  } catch {
+    return null;
+  }
+}
+
 export async function saveToken(t: string | null) {
   if (t) {
     try {
@@ -83,32 +120,44 @@ export async function api<T = any>(
   const method = opts.method || 'GET';
   const requestEmail =
     opts.body && typeof opts.body === 'object' && 'email' in opts.body &&
-    typeof (opts.body as { email?: unknown }).email === 'string'
+      typeof (opts.body as { email?: unknown }).email === 'string'
       ? (opts.body as { email: string }).email
       : undefined;
   const url = `${API_URL}${path}`;
-  const headers: Record<string, string> = { Accept: 'application/json' };
+  const currentToken = memToken || (await getItem(STORAGE_KEYS.AUTH_TOKEN).catch(() => null));
+  if (currentToken && !memToken) memToken = currentToken;
+  const headers: Record<string, string> = {
+    Accept: 'application/json',
+    'Cache-Control': 'no-cache, no-store, must-revalidate',
+    Pragma: 'no-cache',
+  };
   if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
-  if (memToken) headers.Authorization = `Bearer ${memToken}`;
+  if (currentToken) headers.Authorization = `Bearer ${currentToken}`;
 
+  const startedAt = Date.now();
   let res: Response;
   try {
     res = await fetch(url, {
       method,
       headers,
+      credentials: 'omit',
+      cache: 'no-store',
       body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
     });
   } catch (err) {
     if (typeof __DEV__ !== 'undefined' && __DEV__) {
-      console.log(`[API Network Error] ${method} ${url}`, err);
+      console.log(`[API Network Error] ${method} ${url} (${Date.now() - startedAt}ms)`, err);
     }
     throw new ApiError('Please check your internet connection and try again.', 0, path, method);
   }
   const text = await res.text();
+  if (typeof __DEV__ !== 'undefined' && __DEV__) {
+    console.log(`[API] ${method} ${path} -> ${res.status} (${Date.now() - startedAt}ms, ${text.length}B)`);
+  }
   let data: any = null;
   try { data = text ? JSON.parse(text) : null; } catch { /* non-JSON body */ }
   if (!res.ok) {
-    if (path !== '/api/mobile/auth/login') {
+    if (!path.startsWith('/api/mobile/auth/') && path !== '/api/mobile/me') {
       handleEmailNotVerified(data?.code, requestEmail);
     }
     if (typeof __DEV__ !== 'undefined' && __DEV__) {
@@ -281,6 +330,7 @@ export type Candidate = {
   preferredRoles?: string | null; employmentType?: string | null;
   preferredWorkMode?: string | null; preferredIndustries?: string | null;
   profileVisible?: boolean;
+  profileViews?: number;
   hasResume?: boolean;
   resume?: CandidateResume | null;
   entitlements?: CandidateEntitlements;

@@ -3,7 +3,7 @@ import React from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { AppHeader } from '../../components/AppHeader';
 import { Avatar } from '../../components/ui';
-import { Candidate } from '../../lib/api';
+import { API_URL, Candidate } from '../../lib/api';
 
 function getGreeting(): string {
   const hour = new Date().getHours();
@@ -67,7 +67,10 @@ export function HomeHeader({
           </Pressable>
           <Pressable onPress={onPressProfile} accessibilityLabel="Open profile">
             {candidate?.photoUrl ? (
-              <Image source={{ uri: candidate.photoUrl }} style={styles.avatarImg} />
+              <Image
+                source={{ uri: candidate.photoUrl.startsWith('/') ? `${API_URL}${candidate.photoUrl}` : candidate.photoUrl }}
+                style={styles.avatarImg}
+              />
             ) : (
               <Avatar name={candidate?.name || 'Guest'} size={40} tone="lightBlue" />
             )}

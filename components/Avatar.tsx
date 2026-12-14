@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Image, StyleSheet, Text, View } from 'react-native';
+import { resolveMediaUrl } from '../lib/api';
 import { useTheme } from '../lib/theme';
 
 function getInitials(name?: string | null): string {
@@ -22,14 +23,22 @@ export function Avatar({
   imageUri?: string | null;
 }) {
   const { brand, fontFamily } = useTheme();
+  const resolvedUri = resolveMediaUrl(imageUri);
+  const [imgFailed, setImgFailed] = useState(false);
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [resolvedUri]);
+
   const isLightBlue = tone === 'lightBlue';
   const bg = isLightBlue ? brand.lightBlue300 : brand.navy700;
   const fg = isLightBlue ? brand.navy900 : '#FFFFFF';
 
-  if (imageUri) {
+  if (resolvedUri && !imgFailed) {
     return (
       <Image
-        source={{ uri: imageUri }}
+        source={{ uri: resolvedUri }}
+        onError={() => setImgFailed(true)}
         style={{
           width: size,
           height: size,

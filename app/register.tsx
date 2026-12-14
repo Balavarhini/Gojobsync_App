@@ -41,22 +41,18 @@ export default function Register() {
     }
     setBusy(true);
     try {
-      const res = await register({
+      await register({
         ...v,
         email: v.email.trim(),
         name: v.name.trim(),
         phone: v.phone.trim(),
       });
-      if (res.requiresEmailVerification) {
-        showToast({
-          type: 'success',
-          title: 'Account created',
-          message: 'Account created. Check your email for the code.',
-        });
-        router.replace({ pathname: '/verify-email', params: { email: res.email, sent: '1' } });
-        return;
-      }
-      router.back();
+      showToast({
+        type: 'success',
+        title: 'Account created',
+        message: 'Account created. Verify your email from Profile anytime.',
+      });
+      router.replace('/');
     } catch (e: any) {
       showRequestErrorAlert(e, { title: 'Registration failed', onRetry: submit });
     } finally {

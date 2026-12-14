@@ -39,11 +39,19 @@ export default function Login() {
   const [cooldown, setCooldown] = useState(0);
 
   const showUnexpectedLoginError = (error: unknown) => {
-    console.error('Login failed due to an unexpected error.', error);
-    showAlert({
-      type: 'error',
+    const anyErr = error as { status?: number; endpoint?: string; method?: string; message?: string } | null;
+    if (typeof __DEV__ !== 'undefined' && __DEV__) {
+      console.log(
+        '[Login Error]',
+        anyErr?.method || 'POST',
+        anyErr?.endpoint || '/api/mobile/auth/login',
+        anyErr?.status ?? 'unknown',
+        anyErr?.message || error
+      );
+    }
+    showRequestErrorAlert(error, {
       title: 'Login failed',
-      message: 'Something went wrong. Please try again.',
+      fallbackMessage: 'Something went wrong. Please try again.',
     });
   };
 
@@ -78,16 +86,9 @@ export default function Login() {
         setCooldown(res.cooldownSeconds);
         return;
       }
-      if (!res.emailVerified) {
-        router.replace({ pathname: '/verify-email', params: { email: res.email } });
-        return;
-      }
-      if (router.canGoBack()) router.back();
-      else router.replace('/');
+      router.replace('/');
     } catch (e: any) {
-      if (e instanceof ApiError && e.code === 'EMAIL_NOT_VERIFIED') {
-        router.replace({ pathname: '/verify-email', params: { email } });
-      } else if (e instanceof ApiError && (e.status === 401 || e.status === 400)) {
+      if (e instanceof ApiError && (e.status === 401 || e.status === 400)) {
         showAlert({
           type: 'error',
           title: 'Login failed',
@@ -115,13 +116,8 @@ export default function Login() {
     }
     setBusy(true);
     try {
-      const result = await verify2FA(twoFactorState.candidateId, otp);
-      if (!result.emailVerified) {
-        router.replace({ pathname: '/verify-email', params: { email: result.email } });
-        return;
-      }
-      if (router.canGoBack()) router.back();
-      else router.replace('/');
+      await verify2FA(twoFactorState.candidateId, otp);
+      router.replace('/');
     } catch (e: any) {
       if (e instanceof ApiError) {
         showRequestErrorAlert(e, { title: 'Verification failed', onRetry: submitOtp });
@@ -157,13 +153,8 @@ export default function Login() {
   const handleBiometricLogin = async () => {
     setBusy(true);
     try {
-      const result = await loginWithBiometrics();
-      if (!result.emailVerified) {
-        router.replace({ pathname: '/verify-email', params: { email: result.email } });
-        return;
-      }
-      if (router.canGoBack()) router.back();
-      else router.replace('/');
+      await loginWithBiometrics();
+      router.replace('/');
     } catch (e: any) {
       if (e instanceof ApiError) {
         showRequestErrorAlert(e, { title: 'Biometric login failed' });

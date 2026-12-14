@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Platform,
@@ -12,36 +12,91 @@ import {
 } from 'react-native';
 import { Button, Field, GradientHeader, ScreenBackground } from '../components/ui';
 import { api } from '../lib/api';
-import { showAlert, showRequestErrorAlert } from '../lib/feedback';
+import { showAlert, showRequestErrorAlert, showToast } from '../lib/feedback';
 import { useTheme } from '../lib/theme';
 
 export default function ResetPasswordScreen() {
   const router = useRouter();
-  const params = useLocalSearchParams<{ token?: string }>();
+  const params = useLocalSearchParams<{ email?: string; cooldown?: string }>();
   const { colors, radius, spacing, typography, shadows, fontFamily } = useTheme();
 
-  const [token, setToken] = useState(params.token || '');
+  const [email, setEmail] = useState(params.email || '');
+  const [otp, setOtp] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showNew, setShowNew] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
+  const [cooldown, setCooldown] = useState(Number(params.cooldown || 0) || 0);
+  const [resending, setResending] = useState(false);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
 
-  const submit = async () => {
-    if (!token.trim()) {
+  useEffect(() => {
+    if (cooldown <= 0) return;
+    const t = setTimeout(() => setCooldown((c) => c - 1), 1000);
+    return () => clearTimeout(t);
+  }, [cooldown]);
+
+  const resendOtp = async () => {
+    const clean = email.trim().toLowerCase();
+    if (!clean || !clean.includes('@')) {
       showAlert({
         type: 'warning',
-        title: 'Missing token',
-        message: 'Please paste the reset token from your email link.',
+        title: 'Invalid email',
+        message: 'Enter your registered email address first.',
       });
       return;
     }
-    if (newPassword.length < 8 || !/[A-Za-z]/.test(newPassword) || !/\d/.test(newPassword)) {
+    if (cooldown > 0 || resending) return;
+    setResending(true);
+    try {
+      const res = await api<{ ok?: boolean; cooldownSeconds?: number }>(
+        '/api/candidate-auth/forgot-password',
+        { method: 'POST', body: { email: clean } }
+      );
+      setCooldown(res?.cooldownSeconds || 60);
+      showToast({
+        type: 'success',
+        title: 'Code sent',
+        message: `A new 6-digit code was sent to ${clean}.`,
+      });
+    } catch (e: any) {
+      showRequestErrorAlert(e, { title: 'Could not resend code', onRetry: resendOtp });
+    } finally {
+      setResending(false);
+    }
+  };
+
+  const submit = async () => {
+    const cleanEmail = email.trim().toLowerCase();
+    if (!cleanEmail || !cleanEmail.includes('@')) {
+      showAlert({
+        type: 'warning',
+        title: 'Email required',
+        message: 'Enter your registered email address.',
+      });
+      return;
+    }
+    if (!/^\d{6}$/.test(otp.trim())) {
+      showAlert({
+        type: 'warning',
+        title: 'Invalid code',
+        message: 'Enter the 6-digit verification code sent to your email.',
+      });
+      return;
+    }
+    if (
+      newPassword.length < 8 ||
+      !/[A-Z]/.test(newPassword) ||
+      !/[a-z]/.test(newPassword) ||
+      !/\d/.test(newPassword) ||
+      !/[^A-Za-z0-9]/.test(newPassword)
+    ) {
       showAlert({
         type: 'warning',
         title: 'Weak password',
-        message: 'Password must be at least 8 characters and include at least 1 letter and 1 number.',
+        message:
+          'Password must be at least 8 characters and include uppercase, lowercase, a number, and a special character.',
       });
       return;
     }
@@ -58,13 +113,13 @@ export default function ResetPasswordScreen() {
     try {
       await api('/api/candidate-auth/reset-password', {
         method: 'POST',
-        body: { token: token.trim(), newPassword, confirmPassword },
+        body: { email: cleanEmail, otp: otp.trim(), newPassword, confirmPassword },
       });
       setDone(true);
     } catch (e: any) {
       showRequestErrorAlert(e, {
         title: 'Reset failed',
-        fallbackMessage: 'Unable to reset password. The link may have expired.',
+        fallbackMessage: 'Invalid or expired verification code. Please try again.',
         onRetry: submit,
       });
     } finally {
@@ -83,7 +138,7 @@ export default function ResetPasswordScreen() {
             <View style={{ paddingTop: spacing.xl, paddingBottom: spacing.md }}>
               <Text style={[typography.display, { color: '#FFFFFF' }]}>Reset Password</Text>
               <Text style={[typography.body, { color: 'rgba(255,255,255,0.9)', marginTop: 4 }]}>
-                Set a strong new password for your GoJobSync account.
+                Enter the 6-digit OTP code from your email and choose a new password.
               </Text>
             </View>
           </GradientHeader>
@@ -137,22 +192,43 @@ export default function ResetPasswordScreen() {
               </View>
             ) : (
               <View style={{ gap: spacing.md }}>
-                {!params.token ? (
-                  <Field
-                    label="Reset Token"
-                    value={token}
-                    onChangeText={setToken}
-                    autoCapitalize="none"
-                    placeholder="Paste reset token from email"
-                  />
-                ) : null}
+                <Field
+                  label="Registered Email"
+                  value={email}
+                  onChangeText={setEmail}
+                  keyboardType="email-address"
+                  autoCapitalize="none"
+                  placeholder="you@example.com"
+                />
+
+                <Field
+                  label="6-Digit Verification Code (OTP)"
+                  value={otp}
+                  onChangeText={(t) => setOtp(t.replace(/\D/g, '').slice(0, 6))}
+                  keyboardType="number-pad"
+                  maxLength={6}
+                  placeholder="Enter 6-digit code"
+                  rightElement={
+                    <Pressable onPress={resendOtp} disabled={cooldown > 0 || resending} hitSlop={8}>
+                      <Text
+                        style={{
+                          fontFamily: fontFamily.semibold,
+                          fontSize: 12,
+                          color: cooldown > 0 ? colors.textSecondary : colors.link,
+                        }}
+                      >
+                        {resending ? 'Sending...' : cooldown > 0 ? `${cooldown}s` : 'Resend'}
+                      </Text>
+                    </Pressable>
+                  }
+                />
 
                 <Field
                   label="New Password"
                   value={newPassword}
                   onChangeText={setNewPassword}
                   secureTextEntry={!showNew}
-                  placeholder="Min 8 chars, 1 letter & 1 number"
+                  placeholder="Min 8 chars, upper, lower, number & symbol"
                   rightElement={
                     <Pressable onPress={() => setShowNew((s) => !s)} hitSlop={8}>
                       <Ionicons

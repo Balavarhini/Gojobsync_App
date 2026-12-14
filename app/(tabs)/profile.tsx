@@ -97,9 +97,11 @@ type SectionKey = 'personal' | 'skills' | 'location' | 'preferences' | null;
 function ProfileForm() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { candidate, saveProfile, refreshProfile, logout } = useAuth();
+  const { candidate, saveProfile, refreshProfile, completeAlreadyVerified, logout } = useAuth();
   const { colors, brand, radius, spacing, typography, shadows, fontFamily } = useTheme();
   const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const [verifyBannerDismissed, setVerifyBannerDismissed] = useState(false);
+  const [verifySending, setVerifySending] = useState(false);
 
   // Which inline section is in edit mode
   const [editingSection, setEditingSection] = useState<SectionKey>(null);
@@ -219,6 +221,27 @@ function ProfileForm() {
       syncFromCandidate();
     }
   }, [candidate, editingSection]);
+
+  const startEmailVerification = async () => {
+    if (!candidate?.email || verifySending) return;
+    setVerifySending(true);
+    try {
+      const res = await api<{ ok?: boolean; alreadyVerified?: boolean; token?: string; user?: any }>(
+        '/api/mobile/auth/resend-verification',
+        { method: 'POST', body: { email: candidate.email.trim().toLowerCase() } }
+      );
+      if (res?.alreadyVerified) {
+        await completeAlreadyVerified({ token: res.token, user: res.user });
+        showToast({ type: 'success', title: 'Email verified' });
+        return;
+      }
+      router.push({ pathname: '/verify-email', params: { email: candidate.email, sent: '1' } });
+    } catch (e: any) {
+      showRequestErrorAlert(e, { title: 'Could not send code', onRetry: startEmailVerification });
+    } finally {
+      setVerifySending(false);
+    }
+  };
 
   const showSuccessToast = (msg: string) => {
     showToast({ type: 'success', title: msg.replace(/\s*✓$/, '') });
@@ -705,11 +728,60 @@ function ProfileForm() {
             <Text style={[typography.heading, { color: '#FFFFFF', fontSize: 18 }]} numberOfLines={1}>
               {candidate.name}
             </Text>
-            <Text style={[typography.caption, { color: '#CBD5E1', marginTop: 2 }]} numberOfLines={1}>
-              {`Profile ${completion.percentage}% complete`}
+            <Text style={[typography.caption, { color: '#E2E8F0', marginTop: 2 }]} numberOfLines={1}>
+              {candidate.email}
             </Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginTop: 6 }}>
+              {candidate.emailVerified ? (
+                <View
+                  style={{
+                    backgroundColor: '#E6F7EC',
+                    borderRadius: 999,
+                    paddingHorizontal: 10,
+                    paddingVertical: 3,
+                  }}
+                >
+                  <Text style={{ color: '#1E8E4A', fontFamily: fontFamily.bold, fontSize: 11 }}>
+                    ✓ Verified
+                  </Text>
+                </View>
+              ) : (
+                <>
+                  <View
+                    style={{
+                      backgroundColor: '#FFF4E5',
+                      borderRadius: 999,
+                      paddingHorizontal: 10,
+                      paddingVertical: 3,
+                    }}
+                  >
+                    <Text style={{ color: '#B45309', fontFamily: fontFamily.bold, fontSize: 11 }}>
+                      Not verified
+                    </Text>
+                  </View>
+                  <Pressable
+                    onPress={startEmailVerification}
+                    disabled={verifySending}
+                    style={{
+                      backgroundColor: '#98E8DE',
+                      borderRadius: 999,
+                      paddingHorizontal: 10,
+                      paddingVertical: 3,
+                      opacity: verifySending ? 0.7 : 1,
+                    }}
+                  >
+                    <Text style={{ color: '#1F3266', fontFamily: fontFamily.bold, fontSize: 11 }}>
+                      {verifySending ? 'Sending...' : 'Verify now'}
+                    </Text>
+                  </Pressable>
+                </>
+              )}
+              <Text style={[typography.caption, { color: '#CBD5E1' }]} numberOfLines={1}>
+                {`• ${completion.percentage}% complete`}
+              </Text>
+            </View>
             {candidate.headline ? (
-              <Text style={[typography.caption, { color: '#D5E2E9', marginTop: 1 }]} numberOfLines={1}>
+              <Text style={[typography.caption, { color: '#D5E2E9', marginTop: 4 }]} numberOfLines={1}>
                 {candidate.headline}
               </Text>
             ) : null}
@@ -725,23 +797,49 @@ function ProfileForm() {
       </AppHeader>
 
       <View style={{ paddingHorizontal: spacing.lg, paddingTop: spacing.md, gap: spacing.sm }}>
-        {candidate.emailVerified === false ? (
-          <Pressable
-            onPress={() => router.push({ pathname: '/verify-email', params: { email: candidate.email } })}
+        {!candidate.emailVerified && !verifyBannerDismissed ? (
+          <View
             style={{
-              backgroundColor: colors.warningBg,
-              borderColor: colors.warning,
+              backgroundColor: '#FFF4E5',
+              borderColor: '#F59E0B',
               borderWidth: 1,
-              borderRadius: radius.sm,
+              borderRadius: 14,
               paddingHorizontal: spacing.md,
-              paddingVertical: spacing.sm,
+              paddingVertical: spacing.sm + 2,
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 10,
             }}
-            accessibilityRole="button"
           >
-            <Text style={{ color: colors.warningText, fontFamily: fontFamily.semibold, fontSize: 13 }}>
-              Email not verified – Verify now
-            </Text>
-          </Pressable>
+            <View style={{ flex: 1 }}>
+              <Text style={{ color: '#B45309', fontFamily: fontFamily.semibold, fontSize: 13, lineHeight: 18 }}>
+                Verify your email to apply for jobs and upload your resume.
+              </Text>
+              <Pressable
+                onPress={startEmailVerification}
+                disabled={verifySending}
+                style={{
+                  alignSelf: 'flex-start',
+                  marginTop: 6,
+                  backgroundColor: '#98E8DE',
+                  borderRadius: 8,
+                  paddingHorizontal: 10,
+                  paddingVertical: 5,
+                }}
+              >
+                <Text style={{ color: '#1F3266', fontFamily: fontFamily.bold, fontSize: 12 }}>
+                  {verifySending ? 'Sending...' : 'Verify now'}
+                </Text>
+              </Pressable>
+            </View>
+            <Pressable
+              onPress={() => setVerifyBannerDismissed(true)}
+              hitSlop={10}
+              accessibilityLabel="Dismiss verification banner"
+            >
+              <Ionicons name="close" size={18} color="#B45309" />
+            </Pressable>
+          </View>
         ) : null}
         {toastMsg ? (
           <View

@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { FlatList, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { AppHeader } from '../../components/AppHeader';
@@ -30,23 +30,31 @@ function matchesTab(status: string, tab: StatusTab): boolean {
 
 function List() {
   const router = useRouter();
-  const { refreshLists } = useAuth();
+  const { candidate, refreshLists, refreshProfile } = useAuth();
   const { colors, radius, spacing, typography, shadows, fontFamily } = useTheme();
   const [apps, setApps] = useState<Application[] | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
   const [err, setErr] = useState('');
   const [tab, setTab] = useState<StatusTab>('All');
   const [statFilter, setStatFilter] = useState<StatFilter>('all');
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (isRefresh = false) => {
+    if (isRefresh) setRefreshing(true);
     try {
       setErr('');
-      setApps(await api<Application[]>('/api/mobile/applications'));
+      const [appsData] = await Promise.all([
+        api<Application[]>('/api/mobile/applications'),
+        refreshProfile().catch(() => {}),
+      ]);
+      setApps(appsData);
     } catch (e: any) {
       setErr(e.message);
+    } finally {
+      if (isRefresh) setRefreshing(false);
     }
-  }, []);
+  }, [refreshProfile]);
 
-  useFocusEffect(useCallback(() => { load(); }, [load]));
+  useFocusEffect(useCallback(() => { load(false); }, [load]));
 
   const withdraw = (a: Application) =>
     showAlert({
@@ -57,7 +65,7 @@ function List() {
       onPrimary: async () => {
         try {
           await api(`/api/mobile/applications?id=${a.id}`, { method: 'DELETE' });
-          await load();
+          await load(true);
           refreshLists();
           showToast({ type: 'success', title: 'Application withdrawn' });
         } catch (e: any) {
@@ -73,9 +81,9 @@ function List() {
       applied: list.filter((a) => /^(new|applied)$/i.test(a.status)).length,
       shortlisted: list.filter((a) => /shortlist/i.test(a.status)).length,
       interviews: list.filter((a) => /interview/i.test(a.status)).length,
-      profileViews: 0,
+      profileViews: candidate?.profileViews ?? 0,
     };
-  }, [apps]);
+  }, [apps, candidate?.profileViews]);
 
   const filtered = useMemo(() => {
     if (!apps) return [];
@@ -191,6 +199,8 @@ function List() {
       <FlatList
         data={filtered}
         keyExtractor={(a) => a.id}
+        refreshing={refreshing}
+        onRefresh={() => load(true)}
         contentContainerStyle={{ paddingBottom: spacing.xxl, flexGrow: 1 }}
         ListEmptyComponent={
           <Empty

@@ -11,9 +11,9 @@ import {
 } from 'react-native';
 import { AppHeader } from '../components/AppHeader';
 import { Button, Field, ScreenBackground } from '../components/ui';
-import { api } from '../lib/api';
+import { api, Candidate } from '../lib/api';
 import { useAuth } from '../lib/auth';
-import { showAlert, showRequestErrorAlert } from '../lib/feedback';
+import { showAlert, showRequestErrorAlert, showToast } from '../lib/feedback';
 import { useTheme } from '../lib/theme';
 
 const OTP_LENGTH = 6;
@@ -21,7 +21,7 @@ const OTP_LENGTH = 6;
 export default function VerifyEmailScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ email?: string; sent?: string }>();
-  const { candidate, verifyEmailOtp, refreshProfile } = useAuth();
+  const { candidate, verifyEmailOtp, completeAlreadyVerified } = useAuth();
   const { colors, spacing, typography, radius, fontFamily } = useTheme();
   const [email, setEmail] = useState(params.email || candidate?.email || '');
   const [otp, setOtp] = useState('');
@@ -30,44 +30,15 @@ export default function VerifyEmailScreen() {
   const [resending, setResending] = useState(false);
   const [changingEmail, setChangingEmail] = useState(false);
   const inputs = useRef<Array<{ focus: () => void } | null>>([]);
-  const autoSentRef = useRef(false);
 
   useEffect(() => {
     if (!params.email && candidate?.email) setEmail(candidate.email);
   }, [candidate?.email, params.email]);
 
-  useEffect(() => {
-    const target = (params.email || candidate?.email || '').trim().toLowerCase();
-    if (params.sent === '1' || !target || autoSentRef.current) return;
-    autoSentRef.current = true;
-    setResending(true);
-    api<{ ok?: boolean; alreadyVerified?: boolean; cooldownSeconds?: number }>(
-      '/api/mobile/auth/resend-verification',
-      { method: 'POST', body: { email: target } }
-    )
-      .then(async (res) => {
-        if (res?.alreadyVerified) {
-          const hasSession = await refreshProfile()
-            .then(() => true)
-            .catch(() => false);
-          showAlert({
-            type: 'success',
-            title: 'Already verified',
-            message: hasSession
-              ? 'Your email address is already verified. You can continue using GoJobSync.'
-              : 'Your email address is already verified. Please sign in to continue.',
-            primaryText: hasSession ? 'Go Home' : 'Log in',
-            onPrimary: () => router.replace(hasSession ? '/' : '/login'),
-          });
-          return;
-        }
-        setSecondsLeft(res?.cooldownSeconds || 60);
-      })
-      .catch(() => {
-        setSecondsLeft(0);
-      })
-      .finally(() => setResending(false));
-  }, [params.sent, params.email, candidate?.email, refreshProfile, router]);
+  const goBackToProfile = () => {
+    if (router.canGoBack()) router.back();
+    else router.replace('/(tabs)/profile');
+  };
 
   useEffect(() => {
     if (secondsLeft <= 0) return;
@@ -104,9 +75,9 @@ export default function VerifyEmailScreen() {
       showAlert({
         type: 'success',
         title: 'Email verified!',
-        message: 'Your email has been verified. You can now continue to GoJobSync.',
-        primaryText: 'Go Home',
-        onPrimary: () => router.replace('/'),
+        message: 'Your email has been verified.',
+        primaryText: 'Done',
+        onPrimary: goBackToProfile,
       });
     } catch (error) {
       showRequestErrorAlert(error, { title: 'Verification failed', onRetry: verify });
@@ -123,7 +94,7 @@ export default function VerifyEmailScreen() {
     }
     setResending(true);
     try {
-      const res = await api<{ ok?: boolean; alreadyVerified?: boolean; cooldownSeconds?: number }>(
+      const res = await api<{ ok?: boolean; alreadyVerified?: boolean; cooldownSeconds?: number; token?: string; user?: Candidate }>(
         '/api/mobile/auth/resend-verification',
         {
           method: 'POST',
@@ -131,18 +102,12 @@ export default function VerifyEmailScreen() {
         }
       );
       if (res?.alreadyVerified) {
-        const hasSession = await refreshProfile()
-          .then(() => true)
-          .catch(() => false);
-        showAlert({
+        await completeAlreadyVerified({ token: res.token, user: res.user });
+        showToast({
           type: 'success',
-          title: 'Already verified',
-          message: hasSession
-            ? 'Your email address is already verified. You can continue using GoJobSync.'
-            : 'Your email address is already verified. Please sign in to continue.',
-          primaryText: hasSession ? 'Go Home' : 'Log in',
-          onPrimary: () => router.replace(hasSession ? '/' : '/login'),
+          title: 'Email already verified',
         });
+        goBackToProfile();
         return;
       }
       setSecondsLeft(res?.cooldownSeconds || 60);
