@@ -532,6 +532,16 @@ function SettingsBody() {
           <NavRow icon="help-buoy-outline" label={t('settings.helpCenter')} onPress={() => router.push('/help-center')} />
           <NavRow icon="help-circle-outline" label={t('settings.faqs')} onPress={() => router.push('/faqs')} />
           <NavRow
+            icon="shield-checkmark-outline"
+            label="Privacy Policy"
+            onPress={() => Linking.openURL('https://www.gojobsync.com/privacy-policy')}
+          />
+          <NavRow
+            icon="document-text-outline"
+            label="Terms & Conditions"
+            onPress={() => Linking.openURL('https://www.gojobsync.com/terms-and-conditions')}
+          />
+          <NavRow
             icon="headset-outline"
             label={t('settings.contactSupport')}
             subtitle={SUPPORT_EMAIL}

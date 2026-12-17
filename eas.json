@@ -8,6 +8,7 @@
     },
     "production": {
       "android": { "buildType": "app-bundle" },
+      "ios": { "buildConfiguration": "Release" },
       "env": { "EXPO_PUBLIC_API_URL": "https://www.gojobsync.com" }
     }
   }

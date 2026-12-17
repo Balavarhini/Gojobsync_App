@@ -46,7 +46,7 @@ export function HomeScreen() {
     nearbyCount,
   } = useHomeData();
 
-  const openJobsTab = (params?: { q?: string; location?: string }) => {
+  const openJobsTab = (params?: { q?: string; location?: string; category?: string }) => {
     router.push({
       pathname: '/(tabs)/jobs',
       params,
@@ -54,7 +54,7 @@ export function HomeScreen() {
   };
 
   const handleCategory = (cat: CategoryItem) => {
-    openJobsTab({ q: cat.q, location: cat.location });
+    openJobsTab({ category: cat.category, q: '', location: '' });
   };
 
   const showCompletionCard = Boolean(candidate) && profilePct < 100;

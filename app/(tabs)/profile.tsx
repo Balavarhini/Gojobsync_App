@@ -58,6 +58,7 @@ import {
   CURRENCIES,
   EMPLOYMENT_TYPES,
   GENDER_OPTIONS,
+  getSuggestedJobRoles,
   LOCATION_TREE,
   NOTICE_PERIODS,
   PREFERRED_DEPARTMENTS,
@@ -300,6 +301,28 @@ function ProfileForm() {
     setList(list.includes(item) ? list.filter((x) => x !== item) : [...list, item]);
   };
 
+  const suggestedRoles = useMemo(
+    () => getSuggestedJobRoles(headline, preferredIndustries, prefDepartments),
+    [headline, preferredIndustries, prefDepartments]
+  );
+
+  const selectedRoleList = useMemo(
+    () =>
+      preferredRoles
+        .split(',')
+        .map((r) => r.trim())
+        .filter(Boolean),
+    [preferredRoles]
+  );
+
+  const toggleSuggestedRole = (role: string) => {
+    const exists = selectedRoleList.some((r) => r.toLowerCase() === role.toLowerCase());
+    const next = exists
+      ? selectedRoleList.filter((r) => r.toLowerCase() !== role.toLowerCase())
+      : [...selectedRoleList, role];
+    setPreferredRoles(next.join(', '));
+  };
+
   const pickAndUploadPhoto = async () => {
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!perm.granted) {
@@ -318,11 +341,11 @@ function ProfileForm() {
     if (res.canceled || !res.assets?.[0]) return;
     const asset = res.assets[0];
     const ext = (asset.fileName || asset.uri).split('.').pop()?.toLowerCase() || 'jpg';
-    if (!['jpg', 'jpeg', 'png', 'webp'].includes(ext)) {
+    if (!['jpg', 'jpeg', 'png'].includes(ext)) {
       return showAlert({
         type: 'warning',
         title: 'Unsupported format',
-        message: 'Please choose a JPG, JPEG, PNG, or WEBP image.',
+        message: 'Please choose a JPG, JPEG, or PNG image.',
       });
     }
     setPhotoBusy(true);
@@ -454,9 +477,10 @@ function ProfileForm() {
       if (!candidate?.id) throw new Error('Sign in to view your resume.');
       const query = mode === 'download' ? '?download=1' : '';
       const result = await api<{ url: string }>(
-        `/api/mobile/resumes/${encodeURIComponent(candidate.id)}/url${query}`
+        `/api/mobile/me/resume/url${query}`
       );
-      await Linking.openURL(result.url);
+      const targetUrl = result.url.startsWith('/') ? `${API_URL}${result.url}` : result.url;
+      await Linking.openURL(targetUrl);
     } catch (e: any) {
       showRequestErrorAlert(e, { title: 'Resume unavailable', fallbackMessage: 'Could not load resume.' });
     }
@@ -1560,6 +1584,34 @@ function ProfileForm() {
               </View>
 
               <Field label="Preferred Job Roles" value={preferredRoles} onChangeText={setPreferredRoles} placeholder="e.g. Full Stack Engineer" />
+              {suggestedRoles.length > 0 && (
+                <View style={{ marginTop: -4, marginBottom: spacing.md }}>
+                  <Text style={[typography.caption, { color: colors.textSecondary, fontSize: 11, marginBottom: 6 }]}>
+                    Suggested based on your {headline.trim() || preferredIndustries.trim() ? 'headline & industry' : 'profile'}
+                  </Text>
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                    {suggestedRoles.map((role) => {
+                      const active = selectedRoleList.some((r) => r.toLowerCase() === role.toLowerCase());
+                      return (
+                        <Pressable
+                          key={role}
+                          onPress={() => toggleSuggestedRole(role)}
+                          style={{
+                            backgroundColor: active ? colors.primary : colors.chipBg,
+                            borderRadius: radius.pill,
+                            paddingHorizontal: 12,
+                            paddingVertical: 6,
+                          }}
+                        >
+                          <Text style={{ color: active ? colors.primaryText : colors.chipText, fontSize: 12, fontFamily: fontFamily.semibold }}>
+                            {active ? `✓ ${role}` : `+ ${role}`}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                </View>
+              )}
               <SearchableSelect label="Preferred Employment Type" value={employmentType} options={EMPLOYMENT_TYPES} onSelect={setEmploymentType} />
               <SearchableSelect label="Preferred Work Mode" value={preferredWorkMode} options={WORK_MODES} onSelect={setPreferredWorkMode} />
               <Field label="Preferred Industry" value={preferredIndustries} onChangeText={setPreferredIndustries} placeholder="e.g. Software / FinTech" />

@@ -8,15 +8,19 @@ import {
   Candidate,
   clearAllAuthStorage,
   decodeTokenCandidateId,
+  isSessionInactiveExpired,
   Job,
   loadToken,
   Message,
   parseSkills,
   resolveMediaUrl,
+  saveRefreshToken,
   saveToken,
+  touchSessionActivity,
 } from './api';
 import { authenticateWithBiometrics, disableBiometricLogin } from './biometrics';
 import { registerForPushNotificationsAfterLogin, unregisterPushTokenBeforeLogout } from './notifications';
+import { prefetchHomeAndJobs, queryClient } from './queryClient';
 import { getItem, saveItem, STORAGE_KEYS } from './secureStorage';
 
 export type LoginResult =
@@ -263,12 +267,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setInitError(null);
     try {
       const t = await loadToken();
+      if (t && (await isSessionInactiveExpired())) {
+        await clearAllAuthStorage();
+        queryClient.clear();
+        candidateRef.current = null;
+        setCandidate(null);
+        return;
+      }
       if (t) {
         try {
           const tokenUid = decodeTokenCandidateId(t);
           const profile = await api<Candidate>('/api/mobile/me');
           if (tokenUid && profile?.id && tokenUid !== profile.id) {
             await clearAllAuthStorage();
+    queryClient.clear();
             candidateRef.current = null;
             setCandidate(null);
             return;
@@ -284,6 +296,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         } catch (e: any) {
           if (e instanceof ApiError && (e.status === 401 || e.status === 403)) {
             await clearAllAuthStorage();
+    queryClient.clear();
             candidateRef.current = null;
             setCandidate(null);
           } else {
@@ -345,6 +358,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const login = useCallback(async (email: string, password: string): Promise<LoginResult> => {
     await clearAllAuthStorage();
+    queryClient.clear();
     candidateRef.current = null;
     setCandidate(null);
     setSavedIds(new Set());
@@ -364,6 +378,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       };
     }
     await saveToken(r.token);
+    if (r.refreshToken) await saveRefreshToken(r.refreshToken);
+    await touchSessionActivity();
     const baseUser: Candidate = {
       ...(r.candidate || {}),
       photoUrl: resolveMediaUrl(r.candidate?.photoUrl),
@@ -387,6 +403,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       })
       .catch(() => { });
     refreshLists().catch(() => { });
+    prefetchHomeAndJobs();
     if (baseUser.emailVerified) {
       registerForPushNotificationsAfterLogin();
     } else {
@@ -397,6 +414,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const verify2FA = useCallback(async (candidateId: string, otp: string): Promise<VerificationStatus> => {
     await clearAllAuthStorage();
+    queryClient.clear();
     candidateRef.current = null;
     setCandidate(null);
     setSavedIds(new Set());
@@ -404,11 +422,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setUnreadMessages(0);
     setReadMessageIds(new Set());
 
-    const r = await api<{ token: string; candidate: Candidate }>('/api/mobile/auth/verify-2fa', {
+    const r = await api<{ token: string; refreshToken?: string; candidate: Candidate }>('/api/mobile/auth/verify-2fa', {
       method: 'POST',
       body: { candidateId, otp: otp.trim() },
     });
     await saveToken(r.token);
+    if (r.refreshToken) await saveRefreshToken(r.refreshToken);
+    await touchSessionActivity();
     const baseUser: Candidate = {
       ...(r.candidate || {}),
       emailVerified: r.candidate?.emailVerified === true,
@@ -424,6 +444,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       })
       .catch(() => { });
     refreshLists().catch(() => { });
+    prefetchHomeAndJobs();
     if (baseUser.emailVerified) {
       registerForPushNotificationsAfterLogin();
     } else {
@@ -466,8 +487,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [login]);
 
   const logout = useCallback(async () => {
+    const rt = await getItem(STORAGE_KEYS.REFRESH_TOKEN).catch(() => null);
+    await api('/api/mobile/auth/logout', {
+      method: 'POST',
+      body: { refreshToken: rt || undefined },
+    }).catch(() => {});
     await unregisterPushTokenBeforeLogout();
     await clearAllAuthStorage();
+    queryClient.clear();
     candidateRef.current = null;
     setCandidate(null);
     setSavedIds(new Set());

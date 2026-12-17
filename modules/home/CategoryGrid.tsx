@@ -6,19 +6,20 @@ import { useTheme } from '../../lib/theme';
 export type CategoryItem = {
   label: string;
   icon: keyof typeof Ionicons.glyphMap;
+  category: string;
   q?: string;
   location?: string;
 };
 
 const CATEGORIES: CategoryItem[] = [
-  { label: 'IT', icon: 'code-slash-outline', q: 'IT' },
-  { label: 'Sales', icon: 'trending-up-outline', q: 'Sales' },
-  { label: 'Engineering', icon: 'construct-outline', q: 'Engineering' },
-  { label: 'Healthcare', icon: 'medkit-outline', q: 'Healthcare' },
-  { label: 'Fresher', icon: 'school-outline', q: 'Fresher' },
-  { label: 'Remote', icon: 'laptop-outline', location: 'Remote' },
-  { label: 'Logistics', icon: 'cube-outline', q: 'Logistics' },
-  { label: 'Finance', icon: 'cash-outline', q: 'Finance' },
+  { label: 'IT', icon: 'code-slash-outline', category: 'IT' },
+  { label: 'Sales', icon: 'trending-up-outline', category: 'Sales' },
+  { label: 'Engineering', icon: 'construct-outline', category: 'Engineering' },
+  { label: 'Healthcare', icon: 'medkit-outline', category: 'Healthcare' },
+  { label: 'Fresher', icon: 'school-outline', category: 'Fresher' },
+  { label: 'Remote', icon: 'laptop-outline', category: 'Remote', location: 'Remote' },
+  { label: 'Logistics', icon: 'cube-outline', category: 'Logistics' },
+  { label: 'Finance', icon: 'cash-outline', category: 'Finance' },
 ];
 
 export function CategoryGrid({

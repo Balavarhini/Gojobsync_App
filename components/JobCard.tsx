@@ -40,7 +40,7 @@ function formatLocation(value: string): string {
   return parts.slice(0, 2).join(', ') || value;
 }
 
-export default function JobCard({ job }: { job: Job }) {
+function JobCard({ job }: { job: Job }) {
   const router = useRouter();
   const { candidate, savedIds, appliedIds, toggleSave } = useAuth();
   const { colors, radius, spacing, typography, shadows, fontFamily } = useTheme();
@@ -148,7 +148,7 @@ export default function JobCard({ job }: { job: Job }) {
 
         <View style={[styles.footerRow, { marginTop: spacing.md, paddingTop: spacing.sm, borderTopWidth: 1, borderTopColor: colors.border }]}>
           <Text style={[typography.caption, { color: colors.textSecondary, fontSize: 12 }]}>
-              {postedLabel}
+            {postedLabel}
           </Text>
           {applied ? (
             <View style={[styles.appliedBadge, { backgroundColor: colors.successTint }]}>
@@ -250,3 +250,5 @@ const styles = StyleSheet.create({
   },
   appliedText: { fontFamily: 'Inter_700Bold', fontSize: 12 },
 });
+
+export default React.memo(JobCard);

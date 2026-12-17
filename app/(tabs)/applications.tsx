@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useCallback, useMemo, useRef, useState } from 'react';
-import { FlatList, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { FlashList } from '@shopify/flash-list';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { AppHeader } from '../../components/AppHeader';
 import { AuthGate, Avatar, Badge, BadgeTone, Empty, ErrorBox, ScreenBackground, SkeletonCard } from '../../components/ui';
@@ -196,7 +197,7 @@ function List() {
         })}
       </View>
 
-      <FlatList
+      <FlashList
         data={filtered}
         keyExtractor={(a) => a.id}
         refreshing={refreshing}

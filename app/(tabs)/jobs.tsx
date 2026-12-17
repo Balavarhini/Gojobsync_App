@@ -6,7 +6,6 @@ import {
   ActivityIndicator,
   Alert,
   AppState,
-  FlatList,
   Modal,
   Pressable,
   ScrollView,
@@ -16,6 +15,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { FlashList } from '@shopify/flash-list';
 import { AppHeader } from '../../components/AppHeader';
 import JobCard from '../../components/JobCard';
 import { Empty, ErrorBox, ScreenBackground, SkeletonCard } from '../../components/ui';
@@ -137,11 +137,12 @@ function FilterOptions({
 
 export default function Jobs() {
   const router = useRouter();
-  const params = useLocalSearchParams<{ q?: string; location?: string }>();
+  const params = useLocalSearchParams<{ q?: string; location?: string; category?: string }>();
   const { candidate, unreadMessages } = useAuth();
   const { colors, spacing, typography } = useTheme();
   const [q, setQ] = useState('');
   const [loc, setLoc] = useState('');
+  const [categoryFilter, setCategoryFilter] = useState('');
   const [filters, setFilters] = useState<JobFilters>(EMPTY_FILTERS);
   const [draft, setDraft] = useState<JobFilters>(EMPTY_FILTERS);
   const [quickFilter, setQuickFilter] = useState<QuickFilter>('All');
@@ -160,20 +161,46 @@ export default function Jobs() {
   const lastFetchedAtRef = useRef(0);
 
   useEffect(() => {
-    if (typeof params.q === 'string') setQ(params.q);
+    if (typeof params.category === 'string' && params.category.trim()) {
+      const cat = params.category.trim();
+      setQ('');
+      setLoc('');
+      setCategoryFilter(cat);
+      if (cat.toLowerCase() === 'remote') {
+        const next = { ...EMPTY_FILTERS, remote: true };
+        setFilters(next);
+        setDraft(next);
+        setQuickFilter('Remote');
+      } else if (cat.toLowerCase() === 'fresher') {
+        const next = { ...EMPTY_FILTERS, experience: 'Fresher' };
+        setFilters(next);
+        setDraft(next);
+        setQuickFilter('Fresher');
+      } else {
+        setFilters(EMPTY_FILTERS);
+        setDraft(EMPTY_FILTERS);
+        setQuickFilter('All');
+      }
+      return;
+    }
+    if (typeof params.q === 'string') {
+      setCategoryFilter('');
+      setQ(params.q);
+    }
     if (typeof params.location === 'string') {
+      setCategoryFilter('');
       setLoc(params.location);
       setFilters((previous) => ({ ...previous, location: params.location || '' }));
-      setQuickFilter('Location');
+      setQuickFilter(params.location ? 'Location' : 'All');
     }
-  }, [params.q, params.location]);
+  }, [params.q, params.location, params.category]);
 
   const load = useCallback(async (p: number, replace: boolean) => {
     const id = ++reqId.current;
     setErr('');
     if (p === 1 && !replace) setLoading(true);
     try {
-      const qs = `page=${p}&limit=20&q=${encodeURIComponent(q)}&location=${encodeURIComponent(loc)}`;
+      const qs = `page=${p}&limit=20&q=${encodeURIComponent(q)}&location=${encodeURIComponent(loc)}&category=${encodeURIComponent(categoryFilter)}`;
       const response = await api<Page>(`/api/mobile/jobs?${qs}`);
       if (id !== reqId.current) return;
       setJobs((previous) => (p === 1 ? response.jobs : [...previous, ...response.jobs]));
@@ -189,7 +216,7 @@ export default function Jobs() {
         setRefreshing(false);
       }
     }
-  }, [q, loc]);
+  }, [q, loc, categoryFilter]);
 
   useEffect(() => {
     const timeout = setTimeout(() => load(1, false), 350);
@@ -246,7 +273,7 @@ export default function Jobs() {
   }, [jobs, filters, quickFilter, sort, loc]);
 
   const hasLocalFilters =
-    quickFilter !== 'All' || filters.remote || filters.jobType !== 'Any' ||
+    Boolean(categoryFilter) || quickFilter !== 'All' || filters.remote || filters.jobType !== 'Any' ||
     filters.experience !== 'Any' || filters.salaryRange !== 'Any' || filters.industry !== 'Any';
 
   const clearFilters = () => {
@@ -254,6 +281,7 @@ export default function Jobs() {
     setDraft(EMPTY_FILTERS);
     setLoc('');
     setQ('');
+    setCategoryFilter('');
     setQuickFilter('All');
   };
 
@@ -267,6 +295,7 @@ export default function Jobs() {
     if (selected === 'All') {
       setFilters(EMPTY_FILTERS);
       setLoc('');
+      setCategoryFilter('');
       return;
     }
     if (selected === 'Location') {
@@ -412,7 +441,7 @@ export default function Jobs() {
       ) : err && jobs.length === 0 ? (
         <ErrorBox text={err} onRetry={() => load(1, false)} />
       ) : (
-        <FlatList
+        <FlashList
           data={visibleJobs}
           keyExtractor={(job) => job.id}
           renderItem={({ item }) => <JobCard job={item} />}

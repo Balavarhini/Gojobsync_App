@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { usePreventScreenCapture } from 'expo-screen-capture';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import {
@@ -13,9 +14,11 @@ import {
 import { Button, Field, GradientHeader, ScreenBackground } from '../components/ui';
 import { api } from '../lib/api';
 import { showAlert, showRequestErrorAlert, showToast } from '../lib/feedback';
+import { PASSWORD_MAX_LENGTH, PASSWORD_RULE_HINT, validatePassword } from '../lib/passwordRules';
 import { useTheme } from '../lib/theme';
 
 export default function ResetPasswordScreen() {
+  usePreventScreenCapture();
   const router = useRouter();
   const params = useLocalSearchParams<{ email?: string; cooldown?: string }>();
   const { colors, radius, spacing, typography, shadows, fontFamily } = useTheme();
@@ -85,18 +88,12 @@ export default function ResetPasswordScreen() {
       });
       return;
     }
-    if (
-      newPassword.length < 8 ||
-      !/[A-Z]/.test(newPassword) ||
-      !/[a-z]/.test(newPassword) ||
-      !/\d/.test(newPassword) ||
-      !/[^A-Za-z0-9]/.test(newPassword)
-    ) {
+    const pwErr = validatePassword(newPassword);
+    if (pwErr) {
       showAlert({
         type: 'warning',
         title: 'Weak password',
-        message:
-          'Password must be at least 8 characters and include uppercase, lowercase, a number, and a special character.',
+        message: pwErr,
       });
       return;
     }
@@ -227,8 +224,9 @@ export default function ResetPasswordScreen() {
                   label="New Password"
                   value={newPassword}
                   onChangeText={setNewPassword}
+                  maxLength={PASSWORD_MAX_LENGTH}
                   secureTextEntry={!showNew}
-                  placeholder="Min 8 chars, upper, lower, number & symbol"
+                  placeholder={PASSWORD_RULE_HINT}
                   rightElement={
                     <Pressable onPress={() => setShowNew((s) => !s)} hitSlop={8}>
                       <Ionicons

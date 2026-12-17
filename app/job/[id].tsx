@@ -86,6 +86,48 @@ export default function JobDetail() {
     return true;
   };
 
+  const doReport = (reason: 'fake_job' | 'asks_for_money' | 'offensive' | 'other') => {
+    if (!candidate) return router.push('/login');
+    api(`/api/mobile/jobs/${encodeURIComponent(job.id)}/report`, {
+      method: 'POST',
+      body: { reason },
+    })
+      .then(() => showToast({ type: 'success', title: 'Report submitted', message: 'Thank you for keeping GoJobSync safe.' }))
+      .catch((e) => showRequestErrorAlert(e, { title: 'Could not submit report' }));
+  };
+
+  const openReportPrompt = () => {
+    if (!candidate) return router.push('/login');
+    showAlert({
+      type: 'warning',
+      title: 'Report this job',
+      message: 'Why are you reporting this listing? Select the most common issue or report as other.',
+      primaryText: 'Fake job / asks for money',
+      onPrimary: () => doReport('asks_for_money'),
+      secondaryText: 'Other / offensive',
+      onSecondary: () => doReport('other'),
+    });
+  };
+
+  const openBlockPrompt = () => {
+    if (!candidate) return router.push('/login');
+    showAlert({
+      type: 'warning',
+      title: `Block ${company}?`,
+      message: 'We will record your preference so you do not see listings from this company.',
+      primaryText: 'Block company',
+      onPrimary: () => {
+        api('/api/mobile/companies/block', {
+          method: 'POST',
+          body: { companyName: company },
+        })
+          .then(() => showToast({ type: 'success', title: 'Company blocked', message: `${company} has been blocked.` }))
+          .catch((e) => showRequestErrorAlert(e, { title: 'Could not block company' }));
+      },
+      secondaryText: 'Cancel',
+    });
+  };
+
   const doApply = async () => {
     if (!guard()) return;
     setBusy(true);
@@ -231,6 +273,15 @@ export default function JobDetail() {
             <Text style={[typography.body, { color: colors.textPrimary }]}>
               {job.description || 'No description provided.'}
             </Text>
+          </View>
+
+          <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+            <View style={{ flex: 1 }}>
+              <Button title="Report job" variant="outline" icon="flag-outline" compact onPress={openReportPrompt} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Button title="Block company" variant="outline" icon="ban-outline" compact onPress={openBlockPrompt} />
+            </View>
           </View>
         </View>
       </ScrollView>

@@ -2,6 +2,8 @@ import * as SecureStore from 'expo-secure-store';
 
 export const STORAGE_KEYS = {
   AUTH_TOKEN: 'jobsync_token',
+  REFRESH_TOKEN: 'jobsync_refresh_token',
+  LAST_ACTIVE_AT: 'jobsync_last_active_at',
   READ_MESSAGES: 'jobsync_read_messages',
   EMAIL_VERIFIED: 'jobsync_verified_email',
   PUSH_TOKEN: 'jobsync_push_token',

@@ -411,3 +411,142 @@ export function calculateProfileCompletion(c: Candidate | null): CompletionSumma
   };
 }
 
+const ROLE_SUGGESTION_RULES: Array<{ keywords: string[]; roles: string[] }> = [
+  {
+    keywords: ['react native', 'mobile', 'android', 'ios', 'flutter'],
+    roles: ['React Native Developer', 'Mobile App Developer', 'Android Developer', 'iOS Developer', 'Cross-Platform Developer'],
+  },
+  {
+    keywords: ['frontend', 'front-end', 'react', 'next.js', 'angular', 'vue', 'web'],
+    roles: ['Frontend Developer', 'React Developer', 'UI Developer', 'Web Developer', 'Full Stack Developer'],
+  },
+  {
+    keywords: ['backend', 'back-end', 'node', 'java', 'spring', 'python', 'django', 'golang', 'api'],
+    roles: ['Backend Developer', 'Node.js Developer', 'Java Developer', 'Python Developer', 'API Engineer'],
+  },
+  {
+    keywords: ['full stack', 'fullstack', 'mern', 'mean', 'software', 'it', 'tech', 'saas', 'fintech'],
+    roles: ['Full Stack Engineer', 'Software Engineer', 'Software Developer', 'Frontend Developer', 'Backend Developer'],
+  },
+  {
+    keywords: ['data', 'analyst', 'analytics', 'bi', 'sql', 'power bi', 'tableau'],
+    roles: ['Data Analyst', 'Business Intelligence Analyst', 'Data Engineer', 'Analytics Engineer'],
+  },
+  {
+    keywords: ['ai', 'ml', 'machine learning', 'deep learning', 'nlp', 'data scientist'],
+    roles: ['Machine Learning Engineer', 'Data Scientist', 'AI Engineer', 'NLP Engineer'],
+  },
+  {
+    keywords: ['devops', 'cloud', 'aws', 'azure', 'gcp', 'kubernetes', 'docker', 'sre'],
+    roles: ['DevOps Engineer', 'Cloud Engineer', 'Site Reliability Engineer', 'Platform Engineer'],
+  },
+  {
+    keywords: ['qa', 'test', 'testing', 'sdet', 'automation', 'selenium'],
+    roles: ['QA Engineer', 'Automation Test Engineer', 'SDET', 'Manual Tester'],
+  },
+  {
+    keywords: ['ui', 'ux', 'design', 'figma', 'product design', 'graphic'],
+    roles: ['UI/UX Designer', 'Product Designer', 'UX Researcher', 'Graphic Designer'],
+  },
+  {
+    keywords: ['product manager', 'product management', 'scrum', 'agile', 'project manager'],
+    roles: ['Product Manager', 'Associate Product Manager', 'Project Manager', 'Scrum Master'],
+  },
+  {
+    keywords: ['sales', 'business development', 'bd', 'account executive', 'b2b', 'crm'],
+    roles: ['Business Development Executive', 'Sales Executive', 'Account Executive', 'Inside Sales Specialist'],
+  },
+  {
+    keywords: ['marketing', 'seo', 'sem', 'social media', 'content', 'growth', 'digital'],
+    roles: ['Digital Marketing Specialist', 'Performance Marketer', 'SEO Specialist', 'Content Strategist'],
+  },
+  {
+    keywords: ['hr', 'human resource', 'recruit', 'talent', 'people'],
+    roles: ['HR Executive', 'Talent Acquisition Specialist', 'HR Generalist', 'Technical Recruiter'],
+  },
+  {
+    keywords: ['finance', 'account', 'audit', 'tax', 'gst', 'chartered', 'banking'],
+    roles: ['Accountant', 'Financial Analyst', 'Accounts Executive', 'Finance Manager'],
+  },
+  {
+    keywords: ['healthcare', 'medical', 'pharma', 'nurse', 'clinical', 'hospital'],
+    roles: ['Healthcare Coordinator', 'Medical Representative', 'Clinical Research Associate', 'Staff Nurse'],
+  },
+  {
+    keywords: ['mechanical', 'civil', 'electrical', 'manufacturing', 'autocad', 'cad', 'engineering'],
+    roles: ['Mechanical Engineer', 'Design Engineer', 'Production Engineer', 'Quality Engineer'],
+  },
+  {
+    keywords: ['logistics', 'supply chain', 'warehouse', 'procurement', 'operations'],
+    roles: ['Operations Executive', 'Supply Chain Analyst', 'Logistics Coordinator', 'Procurement Specialist'],
+  },
+  {
+    keywords: ['support', 'customer', 'bpo', 'helpdesk', 'service'],
+    roles: ['Customer Support Executive', 'Technical Support Engineer', 'Client Success Associate'],
+  },
+];
+
+const DEFAULT_SUGGESTED_ROLES = [
+  'Software Engineer',
+  'Full Stack Developer',
+  'Business Analyst',
+  'Product Manager',
+  'UI/UX Designer',
+  'Sales Executive',
+  'HR Executive',
+  'Operations Executive',
+];
+
+function extractHeadlineRole(headline?: string | null): string | null {
+  if (!headline) return null;
+  const cleaned = headline
+    .split(/\s+(?:at|@)\s+|\s*[|•–—-]\s*/i)[0]
+    ?.replace(/\s+/g, ' ')
+    .trim();
+  if (!cleaned || cleaned.length < 3 || cleaned.length > 48) return null;
+  return cleaned;
+}
+
+/** Suggests preferred job roles based on the candidate's headline, preferred industry, and departments. */
+export function getSuggestedJobRoles(
+  headline?: string | null,
+  preferredIndustry?: string | null,
+  preferredDepartments: string[] = []
+): string[] {
+  const context = [headline, preferredIndustry, ...preferredDepartments]
+    .filter(Boolean)
+    .join(' ')
+    .toLowerCase();
+
+  const suggestions: string[] = [];
+  const seen = new Set<string>();
+  const pushRole = (role?: string | null) => {
+    const trimmed = role?.trim();
+    if (!trimmed) return;
+    const key = trimmed.toLowerCase();
+    if (seen.has(key)) return;
+    seen.add(key);
+    suggestions.push(trimmed);
+  };
+
+  pushRole(extractHeadlineRole(headline));
+
+  if (context) {
+    for (const rule of ROLE_SUGGESTION_RULES) {
+      if (rule.keywords.some((kw) => context.includes(kw))) {
+        for (const role of rule.roles) {
+          pushRole(role);
+        }
+      }
+    }
+  }
+
+  if (suggestions.length < 4) {
+    for (const role of DEFAULT_SUGGESTED_ROLES) {
+      pushRole(role);
+    }
+  }
+
+  return suggestions.slice(0, 8);
+}
+

@@ -4,6 +4,13 @@ import { getItem, removeItem, saveItem, STORAGE_KEYS } from './secureStorage';
 
 export const API_URL = (process.env.EXPO_PUBLIC_API_URL || '').replace(/\/$/, '');
 
+const INACTIVITY_LIMIT_MS = 30 * 24 * 60 * 60 * 1000;
+
+function isInsecureReleaseApiUrl(url: string): boolean {
+  if (typeof __DEV__ !== 'undefined' && __DEV__) return false;
+  return /^http:\/\//i.test(url) || /(?:192\.168\.|10\.|127\.0\.0\.1|localhost)/i.test(url);
+}
+
 export function resolveMediaUrl(url?: string | null): string | null {
   if (!url) return null;
   if (url.startsWith('/')) return `${API_URL}${url}`;
@@ -37,6 +44,8 @@ export async function clearAllAuthStorage() {
   memToken = null;
   for (const key of [
     STORAGE_KEYS.AUTH_TOKEN,
+    STORAGE_KEYS.REFRESH_TOKEN,
+    STORAGE_KEYS.LAST_ACTIVE_AT,
     STORAGE_KEYS.READ_MESSAGES,
     STORAGE_KEYS.EMAIL_VERIFIED,
     STORAGE_KEYS.BIOMETRIC_ENABLED,
@@ -48,6 +57,61 @@ export async function clearAllAuthStorage() {
       /* ignore */
     }
   }
+}
+
+export async function saveRefreshToken(rt: string | null) {
+  if (rt) {
+    await saveItem(STORAGE_KEYS.REFRESH_TOKEN, rt);
+  } else {
+    await removeItem(STORAGE_KEYS.REFRESH_TOKEN);
+  }
+}
+
+export async function touchSessionActivity() {
+  await saveItem(STORAGE_KEYS.LAST_ACTIVE_AT, String(Date.now())).catch(() => {});
+}
+
+export async function isSessionInactiveExpired(): Promise<boolean> {
+  try {
+    const raw = await getItem(STORAGE_KEYS.LAST_ACTIVE_AT);
+    if (!raw) return false;
+    const ts = Number(raw);
+    return Number.isFinite(ts) && ts > 0 && Date.now() - ts > INACTIVITY_LIMIT_MS;
+  } catch {
+    return false;
+  }
+}
+
+let refreshPromise: Promise<string | null> | null = null;
+
+async function tryRefreshSession(): Promise<string | null> {
+  if (refreshPromise) return refreshPromise;
+  refreshPromise = (async () => {
+    try {
+      const rt = await getItem(STORAGE_KEYS.REFRESH_TOKEN);
+      if (!rt) return null;
+      const res = await fetch(`${API_URL}/api/mobile/auth/refresh`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({ refreshToken: rt }),
+      });
+      if (!res.ok) {
+        await clearAllAuthStorage();
+        return null;
+      }
+      const data = await res.json().catch(() => null);
+      if (!data?.accessToken) return null;
+      await saveToken(data.accessToken);
+      if (data.refreshToken) await saveRefreshToken(data.refreshToken);
+      await touchSessionActivity();
+      return data.accessToken as string;
+    } catch {
+      return null;
+    } finally {
+      refreshPromise = null;
+    }
+  })();
+  return refreshPromise;
 }
 
 export function decodeTokenCandidateId(token: string | null): string | null {
@@ -114,9 +178,12 @@ function handleEmailNotVerified(code: unknown, email?: string): void {
 
 export async function api<T = any>(
   path: string,
-  opts: { method?: string; body?: unknown } = {}
+  opts: { method?: string; body?: unknown; _retried?: boolean } = {}
 ): Promise<T> {
   if (!API_URL) throw new ApiError('EXPO_PUBLIC_API_URL is not set (see README).', 0, path, opts.method || 'GET');
+  if (isInsecureReleaseApiUrl(API_URL)) {
+    throw new ApiError('Secure HTTPS connection is required.', 0, path, opts.method || 'GET');
+  }
   const method = opts.method || 'GET';
   const requestEmail =
     opts.body && typeof opts.body === 'object' && 'email' in opts.body &&
@@ -157,6 +224,12 @@ export async function api<T = any>(
   let data: any = null;
   try { data = text ? JSON.parse(text) : null; } catch { /* non-JSON body */ }
   if (!res.ok) {
+    if (res.status === 401 && !opts._retried && !path.startsWith('/api/mobile/auth/')) {
+      const nextTok = await tryRefreshSession();
+      if (nextTok) {
+        return api<T>(path, { ...opts, _retried: true });
+      }
+    }
     if (!path.startsWith('/api/mobile/auth/') && path !== '/api/mobile/me') {
       handleEmailNotVerified(data?.code, requestEmail);
     }
@@ -170,6 +243,7 @@ export async function api<T = any>(
         : 'Could not complete your request. Please try again.';
     throw new ApiError(data?.error || data?.message || fallbackMsg, res.status, path, method, data?.code);
   }
+  touchSessionActivity();
   return data as T;
 }
 

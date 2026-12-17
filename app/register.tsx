@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useState } from 'react';
 import {
   KeyboardAvoidingView,
+  Linking,
   Platform,
   Pressable,
   ScrollView,
@@ -13,6 +14,7 @@ import { useRouter } from 'expo-router';
 import { Button, Field, GradientHeader, ScreenBackground } from '../components/ui';
 import { useAuth } from '../lib/auth';
 import { showAlert, showRequestErrorAlert, showToast } from '../lib/feedback';
+import { PASSWORD_MAX_LENGTH, PASSWORD_RULE_HINT, validatePassword } from '../lib/passwordRules';
 import { useTheme } from '../lib/theme';
 
 export default function Register() {
@@ -21,6 +23,7 @@ export default function Register() {
   const { colors, brand, radius, spacing, typography, shadows, fontFamily } = useTheme();
   const [v, setV] = useState({ name: '', email: '', phone: '', password: '' });
   const [showPassword, setShowPassword] = useState(false);
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [busy, setBusy] = useState(false);
   const set = (k: keyof typeof v) => (t: string) => setV((p) => ({ ...p, [k]: t }));
 
@@ -32,11 +35,19 @@ export default function Register() {
         message: 'Please fill in all fields.',
       });
     }
-    if (v.password.length < 6) {
+    const pwErr = validatePassword(v.password);
+    if (pwErr) {
       return showAlert({
         type: 'warning',
         title: 'Weak password',
-        message: 'Password must be at least 6 characters.',
+        message: pwErr,
+      });
+    }
+    if (!acceptedTerms) {
+      return showAlert({
+        type: 'warning',
+        title: 'Accept terms',
+        message: 'Please agree to the Privacy Policy and Terms of Service to create an account.',
       });
     }
     setBusy(true);
@@ -115,11 +126,12 @@ export default function Register() {
             />
             <Field label="Phone" value={v.phone} onChangeText={set('phone')} keyboardType="phone-pad" placeholder="+91 98765 43210" />
             <Field
-              label="Password (min 6 characters)"
+              label="Password"
               value={v.password}
               onChangeText={set('password')}
+              maxLength={PASSWORD_MAX_LENGTH}
+              placeholder={PASSWORD_RULE_HINT}
               secureTextEntry={!showPassword}
-              placeholder="Create a password"
               rightElement={
                 <Pressable
                   onPress={() => setShowPassword((s) => !s)}
@@ -135,6 +147,37 @@ export default function Register() {
                 </Pressable>
               }
             />
+            <Pressable
+              onPress={() => setAcceptedTerms((prev) => !prev)}
+              style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 10, marginTop: spacing.xs, marginBottom: spacing.sm }}
+              accessibilityRole="checkbox"
+              accessibilityState={{ checked: acceptedTerms }}
+            >
+              <Ionicons
+                name={acceptedTerms ? 'checkbox' : 'square-outline'}
+                size={20}
+                color={acceptedTerms ? colors.primary : colors.textSecondary}
+                style={{ marginTop: 1 }}
+              />
+              <Text style={[typography.caption, { flex: 1, color: colors.textSecondary, lineHeight: 18 }]}>
+                I agree to the{' '}
+                <Text
+                  style={{ color: colors.primary, fontFamily: fontFamily.semibold }}
+                  onPress={() => Linking.openURL('https://www.gojobsync.com/privacy-policy')}
+                >
+                  Privacy Policy
+                </Text>{' '}
+                and{' '}
+                <Text
+                  style={{ color: colors.primary, fontFamily: fontFamily.semibold }}
+                  onPress={() => Linking.openURL('https://www.gojobsync.com/terms-and-conditions')}
+                >
+                  Terms of Service
+                </Text>
+                .
+              </Text>
+            </Pressable>
+
             <View style={{ marginTop: spacing.sm, gap: spacing.md }}>
               <Button title="Register" onPress={submit} loading={busy} icon="person-add-outline" />
               <Button

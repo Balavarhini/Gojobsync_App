@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { Image, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
+import { Image } from 'expo-image';
 import { resolveMediaUrl } from '../lib/api';
 import { useTheme } from '../lib/theme';
 
@@ -38,6 +39,9 @@ export function Avatar({
     return (
       <Image
         source={{ uri: resolvedUri }}
+        cachePolicy="memory-disk"
+        contentFit="cover"
+        transition={150}
         onError={() => setImgFailed(true)}
         style={{
           width: size,

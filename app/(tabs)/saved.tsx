@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useCallback, useMemo, useRef, useState } from 'react';
-import { FlatList, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { FlashList } from '@shopify/flash-list';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { AppHeader } from '../../components/AppHeader';
 import JobCard from '../../components/JobCard';
@@ -120,7 +121,7 @@ function SavedList() {
           <SkeletonCard />
         </ScrollView>
       ) : (
-        <FlatList
+        <FlashList
           data={visible}
           keyExtractor={(job) => job.id}
           renderItem={({ item }) => <JobCard job={item} />}

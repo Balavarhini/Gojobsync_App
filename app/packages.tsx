@@ -14,6 +14,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CheckoutModal } from '../components/CheckoutModal';
 import { ScreenBackground } from '../components/ScreenBackground';
+import { AuthGate } from '../components/ui';
 import { api, API_URL, CandidatePackage } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { showAlert, showToast } from '../lib/feedback';
@@ -133,6 +134,7 @@ export default function CareerPackagesScreen() {
 
   return (
     <ScreenBackground>
+      <AuthGate>
       <ScrollView
         style={{ flex: 1, backgroundColor: 'transparent' }}
         contentContainerStyle={{
@@ -502,6 +504,7 @@ export default function CareerPackagesScreen() {
           });
         }}
       />
+      </AuthGate>
     </ScreenBackground>
   );
 }

@@ -378,6 +378,22 @@ function DrawerContent({
             subtitle={SUPPORT_EMAIL}
             onPress={contactSupport}
           />
+          <DrawerRow
+            icon="shield-checkmark-outline"
+            label="Privacy Policy"
+            onPress={() => {
+              onClose();
+              Linking.openURL('https://www.gojobsync.com/privacy-policy').catch(() => {});
+            }}
+          />
+          <DrawerRow
+            icon="document-text-outline"
+            label="Terms & Conditions"
+            onPress={() => {
+              onClose();
+              Linking.openURL('https://www.gojobsync.com/terms-and-conditions').catch(() => {});
+            }}
+          />
 
           <SectionLabel label="ACCOUNT" />
           {candidate ? (

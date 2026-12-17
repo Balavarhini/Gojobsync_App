@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { api, Application, Candidate, Job, parseSkills } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { showRequestErrorAlert } from '../../lib/feedback';
@@ -16,11 +17,11 @@ export type UpcomingInterviewItem = {
   joinUrl?: string | null;
 };
 
-type JobsPageResponse = {
+type HomeApiResponse = {
   jobs: Job[];
-  page: number;
-  hasMore: boolean;
-  total: number;
+  applications: Application[];
+  nearbyCount: number;
+  unreadMessages: number;
 };
 
 export function computeProfileCompletion(candidate: Candidate | null): number {
@@ -41,98 +42,142 @@ export function computeProfileCompletion(candidate: Candidate | null): number {
   return Math.round((done / checks.length) * 100);
 }
 
+const STOP_WORDS = new Set([
+  'and', 'the', 'for', 'with', 'from', 'that', 'this', 'your', 'into', 'years',
+  'year', 'work', 'experience', 'using', 'based', 'role', 'team', 'senior', 'junior',
+  'lead', 'associate', 'executive', 'intern', 'fresher',
+]);
+
+function tokenizeRoleText(text: string): string[] {
+  return text
+    .toLowerCase()
+    .replace(/[^a-z0-9+#.\s-]/g, ' ')
+    .split(/\s+/)
+    .map((w) => w.trim())
+    .filter((w) => w.length >= 2 && !STOP_WORDS.has(w));
+}
+
 function computeJobMatch(job: Job, candidate: Candidate | null): number {
   if (!candidate) return 75;
+
+  const headline = (candidate.headline || '').trim();
+  const currentRole = (candidate.currentRole || '').trim();
+  const expTitles = (candidate.experiences || [])
+    .map((e) => (e.jobTitle || '').trim())
+    .filter(Boolean);
+  const expDescriptions = (candidate.experiences || [])
+    .map((e) => (e.jobDescription || '').trim())
+    .filter(Boolean);
+
+  const primaryRolePhrases = [headline, currentRole, ...expTitles]
+    .map((s) => s.toLowerCase().trim())
+    .filter((s) => s.length >= 3);
+
+  const roleTokens = new Set(
+    tokenizeRoleText([headline, currentRole, ...expTitles, candidate.experience || ''].join(' '))
+  );
+  const expContextTokens = new Set(tokenizeRoleText(expDescriptions.join(' ')));
+
+  const prefText = [candidate.preferredRoles || '', candidate.preferredIndustries || '']
+    .join(' ')
+    .toLowerCase();
+  const prefTokens = new Set(tokenizeRoleText(prefText));
+
   const userSkills = new Set(
     [
       ...parseSkills(candidate.skills),
       ...(candidate.skillItems?.map((s) => s.skillName) || []),
-    ].map((s) => s.trim().toLowerCase())
+    ]
+      .map((s) => s.trim().toLowerCase())
+      .filter(Boolean)
   );
   const jobSkills = (job.skills || []).map((s) => s.trim().toLowerCase()).filter(Boolean);
 
-  let score = 62;
+  const jobTitleLower = (job.title || '').toLowerCase();
+  const jobIndustryLower = (job.industry || '').toLowerCase();
+  const jobHaystack = `${jobTitleLower} ${jobIndustryLower} ${jobSkills.join(' ')} ${(job.description || '').toLowerCase()}`;
+
+  let score = 45;
+
+  // 1. Work experience & headline match (up to +35 pts)
+  if (primaryRolePhrases.some((phrase) => jobTitleLower.includes(phrase) || phrase.includes(jobTitleLower))) {
+    score += 35;
+  } else if (roleTokens.size > 0) {
+    const titleHits = Array.from(roleTokens).filter((t) => jobTitleLower.includes(t)).length;
+    const bodyHits = Array.from(roleTokens).filter((t) => jobHaystack.includes(t)).length;
+    const expHits = Array.from(expContextTokens).filter((t) => jobTitleLower.includes(t)).length;
+    score += Math.min(32, titleHits * 12 + bodyHits * 4 + expHits * 6);
+  }
+
+  // 2. Preferred roles / industry match (up to +10 pts)
+  if (prefTokens.size > 0) {
+    const prefHits = Array.from(prefTokens).filter(
+      (t) => jobTitleLower.includes(t) || jobIndustryLower.includes(t)
+    ).length;
+    score += Math.min(10, prefHits * 5);
+  }
+
+  // 3. Skills match (up to +20 pts)
   if (jobSkills.length > 0 && userSkills.size > 0) {
     const matched = jobSkills.filter(
       (js) => userSkills.has(js) || Array.from(userSkills).some((us) => js.includes(us) || us.includes(js))
     ).length;
-    score += Math.round((matched / jobSkills.length) * 28);
+    score += Math.round((matched / jobSkills.length) * 20);
   } else if (userSkills.size > 0) {
-    const hay = `${job.title} ${job.description || ''}`.toLowerCase();
-    const hits = Array.from(userSkills).filter((us) => hay.includes(us)).length;
-    score += Math.min(24, hits * 8);
+    const hits = Array.from(userSkills).filter((us) => jobHaystack.includes(us)).length;
+    score += Math.min(18, hits * 6);
   }
 
+  // 4. Location match (+8 pts)
   const userLoc = (candidate.city || candidate.location || '').trim().toLowerCase();
   const jobLoc = (job.location || '').trim().toLowerCase();
   if (userLoc && jobLoc && (jobLoc.includes(userLoc) || userLoc.includes(jobLoc) || jobLoc.includes('remote'))) {
-    score += 10;
+    score += 8;
   }
 
-  return Math.max(55, Math.min(98, score));
+  return Math.max(50, Math.min(98, score));
 }
 
 export function useHomeData() {
   const { candidate, unreadMessages, refreshProfile, refreshUnreadMessages } = useAuth();
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-  const [jobs, setJobs] = useState<Job[]>([]);
-  const [applications, setApplications] = useState<Application[]>([]);
-  const [nearbyCount, setNearbyCount] = useState<number>(0);
-  const hasLoadedRef = useRef(false);
-
   const candidateId = candidate?.id || '';
   const savedLocation = (candidate?.city || candidate?.location || '').trim();
 
-  const load = useCallback(
-    async (isRefresh = false) => {
-      if (isRefresh) setRefreshing(true);
-      else if (!hasLoadedRef.current) setLoading(true);
-
+  const {
+    data,
+    isLoading,
+    isRefetching,
+    refetch,
+  } = useQuery<HomeApiResponse>({
+    queryKey: ['mobile-home', candidateId],
+    queryFn: async () => {
       try {
-        const jobsPromise = api<JobsPageResponse>('/api/mobile/jobs?page=1&limit=20');
-        const appsPromise = candidateId
-          ? api<Application[]>('/api/mobile/applications').catch(() => [] as Application[])
-          : Promise.resolve([] as Application[]);
-        const nearbyPromise = savedLocation
-          ? api<JobsPageResponse>(
-              `/api/mobile/jobs?page=1&limit=1&location=${encodeURIComponent(savedLocation)}`
-            )
-              .then((r) => r.total || 0)
-              .catch(() => 0)
-          : Promise.resolve(0);
-
-        const [jobsRes, appsRes, nearTotal] = await Promise.all([
-          jobsPromise,
-          appsPromise,
-          nearbyPromise,
-        ]);
-
-        setJobs(Array.isArray(jobsRes?.jobs) ? jobsRes.jobs : []);
-        setApplications(Array.isArray(appsRes) ? appsRes : []);
-        setNearbyCount(nearTotal);
-        hasLoadedRef.current = true;
-
-        if (isRefresh && candidateId) {
-          refreshProfile().catch(() => {});
-          refreshUnreadMessages().catch(() => {});
-        }
+        return await api<HomeApiResponse>('/api/mobile/home');
       } catch (err) {
         showRequestErrorAlert(err, {
           title: 'Could not load Home',
-          onRetry: () => load(isRefresh),
+          onRetry: () => { refetch(); },
         });
-      } finally {
-        setLoading(false);
-        setRefreshing(false);
+        throw err;
       }
     },
-    [candidateId, refreshProfile, refreshUnreadMessages, savedLocation]
-  );
+    staleTime: 60_000,
+    placeholderData: (prev) => prev,
+  });
 
-  useEffect(() => {
-    load(false);
-  }, [load]);
+  const jobs = data?.jobs ?? [];
+  const applications = data?.applications ?? [];
+  const nearbyCount = data?.nearbyCount ?? 0;
+  const loading = isLoading && !data;
+  const refreshing = isRefetching;
+
+  const refresh = useCallback(async () => {
+    await refetch();
+    if (candidateId) {
+      refreshProfile().catch(() => {});
+      refreshUnreadMessages().catch(() => {});
+    }
+  }, [candidateId, refetch, refreshProfile, refreshUnreadMessages]);
 
   const profilePct = useMemo(() => computeProfileCompletion(candidate), [candidate]);
 
@@ -198,7 +243,7 @@ export function useHomeData() {
     unreadMessages,
     loading,
     refreshing,
-    refresh: () => load(true),
+    refresh,
     profilePct,
     stats,
     recommendedJobs,

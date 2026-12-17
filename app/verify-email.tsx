@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { usePreventScreenCapture } from 'expo-screen-capture';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import {
@@ -19,6 +20,7 @@ import { useTheme } from '../lib/theme';
 const OTP_LENGTH = 6;
 
 export default function VerifyEmailScreen() {
+  usePreventScreenCapture();
   const router = useRouter();
   const params = useLocalSearchParams<{ email?: string; sent?: string }>();
   const { candidate, verifyEmailOtp, completeAlreadyVerified } = useAuth();
