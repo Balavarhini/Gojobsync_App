@@ -185,10 +185,9 @@ export function useHomeData() {
     const applied = applications.length;
     const shortlisted = applications.filter((a) => /shortlist/i.test(a.status)).length;
     const interviews = applications.filter((a) => /interview/i.test(a.status)).length;
-    // Not available from /api/mobile/me yet — fallback to 0
-    const profileViews = 0;
+    const profileViews = candidate?.profileViews ?? 0;
     return { applied, shortlisted, interviews, profileViews };
-  }, [applications]);
+  }, [applications, candidate?.profileViews]);
 
   const recommendedJobs = useMemo<RecommendedJobItem[]>(() => {
     return jobs

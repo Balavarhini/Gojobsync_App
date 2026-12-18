@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useCallback, useMemo, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { FlashList } from '@shopify/flash-list';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { AppHeader } from '../../components/AppHeader';
@@ -38,6 +38,7 @@ function List() {
   const [err, setErr] = useState('');
   const [tab, setTab] = useState<StatusTab>('All');
   const [statFilter, setStatFilter] = useState<StatFilter>('all');
+  const [selectedApp, setSelectedApp] = useState<Application | null>(null);
 
   const load = useCallback(async (isRefresh = false) => {
     if (isRefresh) setRefreshing(true);
@@ -221,7 +222,7 @@ function List() {
           const appliedDate = new Date(a.appliedAt).toLocaleDateString();
           return (
             <Pressable
-              onPress={() => a.requirementId && router.push(`/job/${a.requirementId}`)}
+              onPress={() => setSelectedApp(a)}
               style={[
                 shadows.card,
                 {
@@ -315,6 +316,66 @@ function List() {
           );
         }}
       />
+
+      <Modal visible={Boolean(selectedApp)} transparent animationType="fade" onRequestClose={() => setSelectedApp(null)}>
+        <View style={{ flex: 1, backgroundColor: 'rgba(10, 26, 63, 0.55)', justifyContent: 'center', padding: 20 }}>
+          {selectedApp ? (
+            <View style={{ backgroundColor: colors.surface, borderRadius: radius.lg, padding: spacing.xl }}>
+              <Text style={[typography.title, { color: colors.textPrimary }]} numberOfLines={2}>
+                {selectedApp.requirement?.title || 'Application Status'}
+              </Text>
+              <Text style={[typography.caption, { color: colors.link, fontFamily: fontFamily.semibold, marginTop: 2, marginBottom: spacing.md }]}>
+                {selectedApp.requirement?.client?.companyName || 'Company'} • Applied {new Date(selectedApp.appliedAt).toLocaleDateString()}
+              </Text>
+              {[
+                { label: 'Application Submitted', done: true },
+                { label: 'Under Review / Viewed', done: !/^(applied|pending)$/i.test(selectedApp.status) },
+                { label: 'Shortlisted', done: /shortlist|interview|select|offer|hired/i.test(selectedApp.status) },
+                { label: 'Interview Stage', done: /interview|select|offer|hired/i.test(selectedApp.status) },
+                { label: `Current Status: ${pretty(selectedApp.status)}`, done: true },
+              ].map((step) => (
+                <View key={step.label} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 10 }}>
+                  <View
+                    style={{
+                      width: 12,
+                      height: 12,
+                      borderRadius: 6,
+                      backgroundColor: step.done ? colors.primary : colors.border,
+                    }}
+                  />
+                  <Text style={[typography.body, { color: step.done ? colors.textPrimary : colors.textSecondary, fontSize: 14 }]}>
+                    {step.label}
+                  </Text>
+                </View>
+              ))}
+              <View style={{ flexDirection: 'row', gap: spacing.sm, marginTop: spacing.md }}>
+                <View style={{ flex: 1 }}>
+                  <Pressable
+                    onPress={() => setSelectedApp(null)}
+                    style={{ paddingVertical: 12, borderRadius: radius.sm, borderWidth: 1, borderColor: colors.border, alignItems: 'center' }}
+                  >
+                    <Text style={{ color: colors.textPrimary, fontFamily: fontFamily.semibold }}>Close</Text>
+                  </Pressable>
+                </View>
+                {selectedApp.requirementId ? (
+                  <View style={{ flex: 1 }}>
+                    <Pressable
+                      onPress={() => {
+                        const reqId = selectedApp.requirementId;
+                        setSelectedApp(null);
+                        if (reqId) router.push(`/job/${reqId}`);
+                      }}
+                      style={{ paddingVertical: 12, borderRadius: radius.sm, backgroundColor: colors.accent, alignItems: 'center' }}
+                    >
+                      <Text style={{ color: colors.primaryDark, fontFamily: fontFamily.bold }}>View job</Text>
+                    </Pressable>
+                  </View>
+                ) : null}
+              </View>
+            </View>
+          ) : null}
+        </View>
+      </Modal>
     </View>
   );
 }

@@ -1,11 +1,12 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import React from 'react';
-import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { FlashList } from '@shopify/flash-list';
 import { AppHeader } from '../components/AppHeader';
 import { AuthGate, Empty, ErrorBox, ScreenBackground } from '../components/ui';
 import { useAuth } from '../lib/auth';
+import { showAlert } from '../lib/feedback';
 import { useTheme } from '../lib/theme';
 import { AppNotification, useNotifications } from '../lib/useNotifications';
 
@@ -40,7 +41,7 @@ function NotificationsList() {
       }
     } catch (e) {
       const message = e instanceof Error ? e.message : 'Could not update this notification.';
-      Alert.alert('Could not update notification', message);
+      showAlert({ type: 'error', title: 'Could not update notification', message });
     }
   };
 
@@ -89,7 +90,7 @@ function NotificationsList() {
         <Pressable
           onPress={() => markAllRead().catch((e) => {
             const message = e instanceof Error ? e.message : 'Could not mark notifications as read.';
-            Alert.alert('Could not update notifications', message);
+            showAlert({ type: 'error', title: 'Could not update notifications', message });
           })}
           disabled={unreadMessages === 0}
           style={styles.markAll}

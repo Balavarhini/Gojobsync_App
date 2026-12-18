@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { usePreventScreenCapture } from 'expo-screen-capture';
 import { useState } from 'react';
 import {
   KeyboardAvoidingView,
@@ -18,17 +19,19 @@ import { PASSWORD_MAX_LENGTH, PASSWORD_RULE_HINT, validatePassword } from '../li
 import { useTheme } from '../lib/theme';
 
 export default function Register() {
+  usePreventScreenCapture();
   const { register } = useAuth();
   const router = useRouter();
   const { colors, brand, radius, spacing, typography, shadows, fontFamily } = useTheme();
-  const [v, setV] = useState({ name: '', email: '', phone: '', password: '' });
+  const [v, setV] = useState({ name: '', email: '', phone: '', password: '', confirmPassword: '' });
   const [showPassword, setShowPassword] = useState(false);
+  const [showConfirm, setShowConfirm] = useState(false);
   const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [busy, setBusy] = useState(false);
   const set = (k: keyof typeof v) => (t: string) => setV((p) => ({ ...p, [k]: t }));
 
   const submit = async () => {
-    if (!v.name || !v.email || !v.phone || !v.password) {
+    if (!v.name || !v.email || !v.phone || !v.password || !v.confirmPassword) {
       return showAlert({
         type: 'warning',
         title: 'Missing details',
@@ -41,6 +44,13 @@ export default function Register() {
         type: 'warning',
         title: 'Weak password',
         message: pwErr,
+      });
+    }
+    if (v.password !== v.confirmPassword) {
+      return showAlert({
+        type: 'warning',
+        title: 'Password mismatch',
+        message: 'Password and confirm password do not match.',
       });
     }
     if (!acceptedTerms) {
@@ -141,6 +151,28 @@ export default function Register() {
                 >
                   <Ionicons
                     name={showPassword ? 'eye-off-outline' : 'eye-outline'}
+                    size={20}
+                    color={colors.textSecondary}
+                  />
+                </Pressable>
+              }
+            />
+            <Field
+              label="Confirm password"
+              value={v.confirmPassword}
+              onChangeText={set('confirmPassword')}
+              maxLength={PASSWORD_MAX_LENGTH}
+              placeholder="Re-enter your password"
+              secureTextEntry={!showConfirm}
+              rightElement={
+                <Pressable
+                  onPress={() => setShowConfirm((s) => !s)}
+                  hitSlop={8}
+                  style={styles.eyeBtn}
+                  accessibilityLabel={showConfirm ? 'Hide confirm password' : 'Show confirm password'}
+                >
+                  <Ionicons
+                    name={showConfirm ? 'eye-off-outline' : 'eye-outline'}
                     size={20}
                     color={colors.textSecondary}
                   />

@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, Platform } from 'react-native';
+import * as Device from 'expo-device';
 import { router } from 'expo-router';
 import {
   api,
@@ -12,6 +13,7 @@ import {
   Job,
   loadToken,
   Message,
+  notifySessionExpired,
   parseSkills,
   resolveMediaUrl,
   saveRefreshToken,
@@ -272,6 +274,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         queryClient.clear();
         candidateRef.current = null;
         setCandidate(null);
+        notifySessionExpired();
         return;
       }
       if (t) {
@@ -366,8 +369,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setUnreadMessages(0);
     setReadMessageIds(new Set());
 
+    const deviceName = [Device.manufacturer, Device.modelName || Platform.OS].filter(Boolean).join(' ');
     const r = await api<any>('/api/mobile/auth/login', {
-      method: 'POST', body: { email: email.trim().toLowerCase(), password },
+      method: 'POST', body: { email: email.trim().toLowerCase(), password, deviceName },
     });
     if (r?.requires2FA) {
       return {

@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import * as ScreenCapture from 'expo-screen-capture';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -174,6 +175,14 @@ export function PdfViewerModal({ visible, onClose }: Props) {
   const iframeRef = useRef<any>(null);
 
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    if (!visible) return;
+    ScreenCapture.preventScreenCaptureAsync('pdf-viewer').catch(() => {});
+    return () => {
+      ScreenCapture.allowScreenCaptureAsync('pdf-viewer').catch(() => {});
+    };
+  }, [visible]);
   const [error, setError] = useState<string | null>(null);
   const [fileName, setFileName] = useState('resume.pdf');
   const [base64Pdf, setBase64Pdf] = useState<string | null>(null);

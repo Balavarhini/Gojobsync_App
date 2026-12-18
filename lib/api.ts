@@ -18,6 +18,22 @@ export function resolveMediaUrl(url?: string | null): string | null {
 }
 let memToken: string | null = null;
 let verificationAlertOpen = false;
+let sessionExpiredAlertOpen = false;
+
+export function notifySessionExpired() {
+  if (sessionExpiredAlertOpen) return;
+  sessionExpiredAlertOpen = true;
+  showAlert({
+    type: 'warning',
+    title: 'Session expired',
+    message: 'Your session has expired. Please log in again.',
+    primaryText: 'Log in',
+    onPrimary: () => {
+      sessionExpiredAlertOpen = false;
+      router.replace('/login');
+    },
+  });
+}
 
 export async function loadToken() {
   try {
@@ -97,6 +113,7 @@ async function tryRefreshSession(): Promise<string | null> {
       });
       if (!res.ok) {
         await clearAllAuthStorage();
+        notifySessionExpired();
         return null;
       }
       const data = await res.json().catch(() => null);
@@ -253,6 +270,7 @@ export type Job = {
   location: string; salaryRange: string; experience: string; skills: string[];
   jobType?: string | null; employmentType?: string | null;
   positions: number; deadline: string; createdAt: string; description: string;
+  status?: string;
   isExternal: boolean; applyUrl: string | null; savedAt?: string;
 };
 export type Application = {

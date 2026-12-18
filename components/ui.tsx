@@ -10,7 +10,7 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
+import { usePathname, useRouter } from 'expo-router';
 import { useAuth } from '../lib/auth';
 import { C, useTheme } from '../lib/theme';
 
@@ -322,6 +322,7 @@ export function ErrorBox({ text, onRetry }: { text: string; onRetry?: () => void
 export function AuthGate({ children }: { children: React.ReactNode }) {
   const { candidate, booting } = useAuth();
   const router = useRouter();
+  const pathname = usePathname();
   const { colors, spacing, typography } = useTheme();
 
   if (booting) {
@@ -364,7 +365,17 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
           Log in to save jobs, apply in one tap, chat with HR and track your applications.
         </Text>
         <View style={{ width: '100%', maxWidth: 280 }}>
-          <Button title="Log in / Register" onPress={() => router.push('/login')} icon="log-in-outline" />
+          <Button
+            title="Log in / Register"
+            onPress={() =>
+              router.push(
+                pathname && pathname !== '/'
+                  ? { pathname: '/login', params: { returnTo: pathname } }
+                  : '/login'
+              )
+            }
+            icon="log-in-outline"
+          />
         </View>
       </View>
     );

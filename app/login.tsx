@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { usePreventScreenCapture } from 'expo-screen-capture';
 import { useEffect, useState } from 'react';
 import {
   KeyboardAvoidingView,
@@ -9,7 +10,7 @@ import {
   Text,
   View,
 } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Button, Field, GradientHeader, ScreenBackground } from '../components/ui';
 import { api, ApiError } from '../lib/api';
 import { useAuth } from '../lib/auth';
@@ -18,8 +19,11 @@ import { showAlert, showRequestErrorAlert, showToast } from '../lib/feedback';
 import { useTheme } from '../lib/theme';
 
 export default function Login() {
+  usePreventScreenCapture();
   const { login, verify2FA, loginWithBiometrics } = useAuth();
   const router = useRouter();
+  const params = useLocalSearchParams<{ returnTo?: string }>();
+  const returnTo = typeof params.returnTo === 'string' && params.returnTo.startsWith('/') ? params.returnTo : '/';
   const { colors, brand, radius, spacing, typography, shadows, fontFamily } = useTheme();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -86,7 +90,7 @@ export default function Login() {
         setCooldown(res.cooldownSeconds);
         return;
       }
-      router.replace('/');
+      router.replace(returnTo as any);
     } catch (e: any) {
       if (e instanceof ApiError && (e.status === 401 || e.status === 400)) {
         showAlert({
@@ -117,7 +121,7 @@ export default function Login() {
     setBusy(true);
     try {
       await verify2FA(twoFactorState.candidateId, otp);
-      router.replace('/');
+      router.replace(returnTo as any);
     } catch (e: any) {
       if (e instanceof ApiError) {
         showRequestErrorAlert(e, { title: 'Verification failed', onRetry: submitOtp });
@@ -154,7 +158,7 @@ export default function Login() {
     setBusy(true);
     try {
       await loginWithBiometrics();
-      router.replace('/');
+      router.replace(returnTo as any);
     } catch (e: any) {
       if (e instanceof ApiError) {
         showRequestErrorAlert(e, { title: 'Biometric login failed' });

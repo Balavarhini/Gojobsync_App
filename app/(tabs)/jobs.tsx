@@ -4,7 +4,6 @@ import * as Location from 'expo-location';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   AppState,
   Modal,
   Pressable,
@@ -21,6 +20,7 @@ import JobCard from '../../components/JobCard';
 import { Empty, ErrorBox, ScreenBackground, SkeletonCard } from '../../components/ui';
 import { api, Job } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
+import { showAlert } from '../../lib/feedback';
 import { useTheme } from '../../lib/theme';
 
 type Page = { jobs: Job[]; page: number; hasMore: boolean; total: number };
@@ -327,10 +327,11 @@ export default function Jobs() {
     try {
       const permission = await Location.requestForegroundPermissionsAsync();
       if (!permission.granted) {
-        Alert.alert(
-          'Location permission needed',
-          'Allow location access to find nearby jobs, or enter a location manually.'
-        );
+        showAlert({
+          type: 'warning',
+          title: 'Location permission needed',
+          message: 'Allow location access to find nearby jobs, or enter a location manually.',
+        });
         return;
       }
       const position = await Location.getCurrentPositionAsync({
@@ -343,18 +344,20 @@ export default function Jobs() {
       const city = place?.city || place?.district || place?.subregion;
       const location = [city, place?.region].filter(Boolean).join(', ');
       if (!location) {
-        Alert.alert(
-          'Location unavailable',
-          'We could not identify a nearby city. Please enter a location manually.'
-        );
+        showAlert({
+          type: 'warning',
+          title: 'Location unavailable',
+          message: 'We could not identify a nearby city. Please enter a location manually.',
+        });
         return;
       }
       setDraft((current) => ({ ...current, location }));
     } catch {
-      Alert.alert(
-        'Unable to get location',
-        'Check that location services are enabled, or enter a location manually.'
-      );
+      showAlert({
+        type: 'error',
+        title: 'Unable to get location',
+        message: 'Check that location services are enabled, or enter a location manually.',
+      });
     } finally {
       setUsingLocation(false);
     }

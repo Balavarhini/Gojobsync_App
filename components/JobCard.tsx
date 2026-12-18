@@ -62,6 +62,7 @@ function JobCard({ job }: { job: Job }) {
 
   const companyName = titleCaseIfUpper(job.company || 'Confidential company');
   const title = titleCaseIfUpper(job.title);
+  const isClosed = Boolean(job.status && job.status !== 'open');
   const postedLabel = postedAgo(job.createdAt);
   const jobType = job.jobType || job.employmentType || '';
   const salary = formatSalaryDisplay(job.salaryRange) || 'Not disclosed';
@@ -150,7 +151,11 @@ function JobCard({ job }: { job: Job }) {
           <Text style={[typography.caption, { color: colors.textSecondary, fontSize: 12 }]}>
             {postedLabel}
           </Text>
-          {applied ? (
+          {isClosed ? (
+            <View style={[styles.appliedBadge, { backgroundColor: colors.dangerBg }]}>
+              <Text style={[styles.appliedText, { color: colors.dangerText }]}>Closed</Text>
+            </View>
+          ) : applied ? (
             <View style={[styles.appliedBadge, { backgroundColor: colors.successTint }]}>
               <Text style={[styles.appliedText, { color: colors.successText }]}>✓ Applied</Text>
             </View>

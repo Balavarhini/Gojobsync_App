@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import * as ScreenCapture from 'expo-screen-capture';
 import { useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import {
@@ -19,6 +20,7 @@ import { AuthGate, Button, Field, SectionHeader } from '../components/ui';
 import { api, loadToken, saveToken } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { showAlert, showRequestErrorAlert, showToast } from '../lib/feedback';
+import { PASSWORD_RULE_HINT, validatePassword } from '../lib/passwordRules';
 import {
   BiometricStatus,
   disableBiometricLogin,
@@ -126,6 +128,56 @@ function SettingsBody() {
   // Language & Sessions
   const [langModal, setLangModal] = useState(false);
   const [sessionsModal, setSessionsModal] = useState(false);
+
+  // Change Password
+  const [pwModal, setPwModal] = useState(false);
+
+  useEffect(() => {
+    if (!pwModal) return;
+    ScreenCapture.preventScreenCaptureAsync('change-password').catch(() => {});
+    return () => {
+      ScreenCapture.allowScreenCaptureAsync('change-password').catch(() => {});
+    };
+  }, [pwModal]);
+  const [curPw, setCurPw] = useState('');
+  const [nextPw, setNextPw] = useState('');
+  const [confirmPw, setConfirmPw] = useState('');
+  const [pwBusy, setPwBusy] = useState(false);
+
+  const submitPasswordChange = async () => {
+    if (!curPw || !nextPw || !confirmPw) {
+      return showAlert({ type: 'warning', title: 'Missing fields', message: 'Fill in all password fields.' });
+    }
+    const err = validatePassword(nextPw);
+    if (err) {
+      return showAlert({ type: 'warning', title: 'Weak password', message: err });
+    }
+    if (nextPw !== confirmPw) {
+      return showAlert({ type: 'warning', title: 'Mismatch', message: 'New password and confirm password do not match.' });
+    }
+    setPwBusy(true);
+    try {
+      await api('/api/mobile/me/password', {
+        method: 'POST',
+        body: { currentPassword: curPw, newPassword: nextPw },
+      });
+      setPwModal(false);
+      setCurPw('');
+      setNextPw('');
+      setConfirmPw('');
+      showAlert({
+        type: 'success',
+        title: 'Password updated',
+        message: 'Your password was changed and other sessions were signed out. Please sign in again.',
+        primaryText: 'OK',
+        onPrimary: logout,
+      });
+    } catch (e: any) {
+      showRequestErrorAlert(e, { title: 'Could not change password' });
+    } finally {
+      setPwBusy(false);
+    }
+  };
 
   useEffect(() => {
     Promise.all([
@@ -500,6 +552,16 @@ function SettingsBody() {
             onChange={toggle2FA}
           />
           <NavRow
+            icon="key-outline"
+            label="Change Password"
+            onPress={() => {
+              setCurPw('');
+              setNextPw('');
+              setConfirmPw('');
+              setPwModal(true);
+            }}
+          />
+          <NavRow
             icon="phone-portrait-outline"
             label={t('settings.activeSessions')}
             onPress={() => setSessionsModal(true)}
@@ -755,6 +817,30 @@ function SettingsBody() {
                 Last logout-all: {new Date(lastLogoutAllAt).toLocaleString()}
               </Text>
             ) : null}
+          </View>
+        </View>
+      </Modal>
+      {/* Change Password Modal */}
+      <Modal visible={pwModal} transparent animationType="fade" onRequestClose={() => setPwModal(false)}>
+        <View style={styles.dialogBackdrop}>
+          <View style={[styles.dialogCard, { backgroundColor: colors.surface, borderRadius: radius.lg, padding: spacing.xl }]}>
+            <Text style={[typography.title, { color: colors.textPrimary, marginBottom: spacing.xs }]}>
+              Change Password
+            </Text>
+            <Text style={[typography.caption, { color: colors.textSecondary, marginBottom: spacing.md }]}>
+              {PASSWORD_RULE_HINT}
+            </Text>
+            <PasswordInput label="Current Password" value={curPw} onChangeText={setCurPw} />
+            <PasswordInput label="New Password" value={nextPw} onChangeText={setNextPw} />
+            <PasswordInput label="Confirm New Password" value={confirmPw} onChangeText={setConfirmPw} />
+            <View style={{ flexDirection: 'row', gap: spacing.sm, marginTop: spacing.sm }}>
+              <View style={{ flex: 1 }}>
+                <Button title={t('common.cancel')} variant="outline" onPress={() => setPwModal(false)} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Button title="Update" onPress={submitPasswordChange} loading={pwBusy} />
+              </View>
+            </View>
           </View>
         </View>
       </Modal>

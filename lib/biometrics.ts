@@ -113,3 +113,15 @@ export async function authenticateWithBiometrics(): Promise<{ ok: true; token: s
   return { ok: true, token };
 }
 
+/** Prompts device biometrics or PIN when unlocking the app (open or >5m background). */
+export async function promptAppLock(): Promise<boolean> {
+  const status = await getBiometricStatus();
+  if (!status.available || !status.enrolled) return true;
+  const result = await LocalAuthentication.authenticateAsync({
+    promptMessage: `Unlock GoJobSync with ${status.label}`,
+    cancelLabel: 'Cancel',
+    disableDeviceFallback: false,
+  });
+  return result.success;
+}
+
