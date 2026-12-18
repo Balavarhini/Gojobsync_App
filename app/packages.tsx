@@ -1,8 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
-  AppState,
   Linking,
   Pressable,
   RefreshControl,
@@ -12,20 +11,66 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { CheckoutModal } from '../components/CheckoutModal';
 import { ScreenBackground } from '../components/ScreenBackground';
 import { AuthGate } from '../components/ui';
-import { api, API_URL, CandidatePackage } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { showAlert, showToast } from '../lib/feedback';
 import {
-  CAREER_PACKAGE_CATALOG,
-  fetchCandidatePackages,
-  openAuthenticatedCareerPath,
-  ResolvedPackageInfo,
-  resolvePackageInfo,
-} from '../lib/careerPackages';
+  MobilePlanInfo,
+  purchaseStoreProduct,
+  restoreStorePurchases,
+  UserEntitlementsPayload,
+} from '../lib/purchases';
 import { useTheme } from '../lib/theme';
+
+const FALLBACK_PLANS: MobilePlanInfo[] = [
+  {
+    planId: 'career_pro_bundle',
+    productId: 'gojobsync_career_pro_30d',
+    planName: 'Career Pro Bundle',
+    priceInr: 99,
+    gstRate: 18,
+    durationDays: 30,
+    mostPopular: true,
+    features: [
+      'AI Mock Interview (3 sessions)',
+      'Portfolio Generator',
+      'ATS Resume Score',
+      '30 days full validity',
+    ],
+    limits: { mockInterviews: 3, hrContacts: 0 },
+  },
+  {
+    planId: 'student_package',
+    productId: 'gojobsync_student_30d',
+    planName: 'Student Package',
+    priceInr: 199,
+    gstRate: 18,
+    durationDays: 30,
+    features: [
+      'All Career Pro features',
+      'AI Mock Interview (5 sessions)',
+      '2 Verified HR Contacts',
+      'Premium Profile Badge',
+    ],
+    limits: { mockInterviews: 5, hrContacts: 2 },
+  },
+  {
+    planId: 'ultimate_package',
+    productId: 'gojobsync_ultimate_30d',
+    planName: 'Ultimate Package',
+    priceInr: 299,
+    gstRate: 18,
+    durationDays: 30,
+    features: [
+      'Everything in Student Package',
+      'AI Mock Interview (10 sessions)',
+      '5 Verified HR Contacts',
+      'Priority Career Support',
+    ],
+    limits: { mockInterviews: 10, hrContacts: 5 },
+  },
+];
 
 function formatDate(iso?: string | null): string {
   if (!iso) return '';
@@ -36,490 +81,305 @@ function formatDate(iso?: string | null): string {
 
 export default function CareerPackagesScreen() {
   const insets = useSafeAreaInsets();
-  const { candidate, refreshProfile } = useAuth();
+  const { candidate, entitlementsData, refreshEntitlements, refreshProfile } = useAuth();
   const { colors, radius, spacing, typography, shadows, fontFamily } = useTheme();
-  const [livePackages, setLivePackages] = useState<CandidatePackage[]>([]);
-  const [invoices, setInvoices] = useState<Array<{
-    id: string;
-    invoiceNumber: string;
-    planName: string;
-    totalAmount: number;
-    status: string;
-    emailStatus?: string;
-    pdfUrl?: string;
-    paidAt?: string;
-    createdAt: string;
-  }>>([]);
-  const [loading, setLoading] = useState(true);
+  const [data, setData] = useState<UserEntitlementsPayload | null>(entitlementsData);
+  const [loading, setLoading] = useState(!entitlementsData);
   const [refreshing, setRefreshing] = useState(false);
-  const [checkoutPkg, setCheckoutPkg] = useState<ResolvedPackageInfo | null>(null);
-  const pendingBuyRef = useRef<{ key: string; title: string } | null>(null);
+  const [busyProductId, setBusyProductId] = useState<string | null>(null);
+  const [restoring, setRestoring] = useState(false);
 
-  const load = async (isRefresh = false) => {
+  const load = useCallback(async (isRefresh = false) => {
     if (isRefresh) setRefreshing(true);
-    else setLoading(true);
+    else if (!data) setLoading(true);
     try {
-      const [pkgs, invRes] = await Promise.all([
-        fetchCandidatePackages(),
-        api<{ invoices: any[] }>('/api/mobile/me/invoices').catch(() => ({ invoices: [] })),
-        isRefresh ? refreshProfile() : Promise.resolve(),
-      ]);
-      setLivePackages(pkgs);
-      setInvoices(Array.isArray(invRes?.invoices) ? invRes.invoices : []);
+      const fresh = await refreshEntitlements();
+      if (fresh) setData(fresh);
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
-  };
+  }, [data, refreshEntitlements]);
 
   useEffect(() => {
     load(false);
   }, []);
 
-  const resolvedList = useMemo(
-    () =>
-      CAREER_PACKAGE_CATALOG.map((item) =>
-        resolvePackageInfo(item, livePackages, candidate)
-      ),
-    [livePackages, candidate]
-  );
+  const plans = data?.plans?.length ? data.plans : FALLBACK_PLANS;
+  const activePlanId = data?.isActive ? data.activePlanId : null;
+  const activeUntil = formatDate(data?.expiresAt);
 
-  useEffect(() => {
-    const sub = AppState.addEventListener('change', async (state) => {
-      if (state === 'active' && pendingBuyRef.current) {
-        const pending = pendingBuyRef.current;
-        await refreshProfile().catch(() => { });
-        const pkgs = await fetchCandidatePackages();
-        setLivePackages(pkgs);
-        const match = CAREER_PACKAGE_CATALOG.find((p) => p.key === pending.key);
-        if (match) {
-          const info = resolvePackageInfo(match, pkgs, candidate);
-          if (info.purchased) {
-            pendingBuyRef.current = null;
-            showAlert({
-              type: 'success',
-              title: 'Purchase Confirmed',
-              message: `${pending.title} is now active in your account.`,
-            });
-          }
-        }
+  const handleBuy = async (plan: MobilePlanInfo) => {
+    if (!candidate?.id) return;
+    setBusyProductId(plan.productId);
+    try {
+      const result = await purchaseStoreProduct(candidate.id, plan.productId);
+      if (result.status === 'cancelled') {
+        showToast({ type: 'info', title: 'Purchase cancelled', message: 'No charge was made.' });
+        return;
       }
-    });
-    return () => sub.remove();
-  }, [candidate, refreshProfile]);
-
-  const buyPackage = (pkg: ResolvedPackageInfo) => {
-    if (!API_URL) {
-      showAlert({
-        type: 'warning',
-        title: 'Unavailable',
-        message: 'Service is not configured right now.',
-      });
-      return;
-    }
-    if (pkg.purchased && pkg.item.key === 'portfolio_generator') {
-      openAuthenticatedCareerPath('/careers/portfolio').catch(() =>
+      if (result.status === 'pending') {
         showAlert({
-          type: 'error',
-          title: 'Unavailable',
-          message: 'Could not open Portfolio Generator.',
-        })
-      );
-      return;
+          type: 'info',
+          title: 'Payment pending',
+          message: 'Your payment is pending confirmation from the store. Your plan will unlock automatically once confirmed.',
+        });
+        return;
+      }
+      if (result.status === 'unavailable' || result.status === 'error') {
+        showAlert({
+          type: 'warning',
+          title: 'Store purchase unavailable',
+          message: result.message,
+        });
+        return;
+      }
+      await Promise.all([refreshEntitlements(), refreshProfile()]);
+      await load(true);
+      showAlert({
+        type: 'success',
+        title: 'Plan activated!',
+        message: `${plan.planName} is now active in your GoJobSync account.`,
+      });
+    } finally {
+      setBusyProductId(null);
     }
-    setCheckoutPkg(pkg);
   };
 
-  const activeSubs = candidate?.activeSubscriptions || [];
+  const handleRestore = async () => {
+    if (!candidate?.id) return;
+    setRestoring(true);
+    try {
+      const result = await restoreStorePurchases(candidate.id);
+      if (result.status !== 'success') {
+        showAlert({
+          type: 'info',
+          title: 'Restore purchases',
+          message: result.status === 'unavailable' || result.status === 'error'
+            ? result.message
+            : 'No previous store purchases found.',
+        });
+        return;
+      }
+      const fresh = await refreshEntitlements();
+      if (fresh) setData(fresh);
+      showToast({
+        type: 'success',
+        title: 'Purchases restored',
+        message: fresh?.isActive ? `${fresh.activePlanName} active until ${formatDate(fresh.expiresAt)}.` : 'Account checked.',
+      });
+    } finally {
+      setRestoring(false);
+    }
+  };
 
   return (
     <ScreenBackground>
       <AuthGate>
-      <ScrollView
-        style={{ flex: 1, backgroundColor: 'transparent' }}
-        contentContainerStyle={{
-          padding: spacing.lg,
-          paddingBottom: insets.bottom + spacing.xxxl,
-          gap: spacing.md,
-        }}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={() => load(true)}
-            tintColor={colors.primary}
-          />
-        }
-      >
-        {/* Header Summary */}
-        <View
-          style={{
-            backgroundColor: colors.card,
-            borderRadius: 16,
-            borderWidth: 1,
-            borderColor: colors.cardBorder,
+        <ScrollView
+          style={{ flex: 1, backgroundColor: 'transparent' }}
+          contentContainerStyle={{
             padding: spacing.lg,
+            paddingBottom: insets.bottom + spacing.xxxl,
+            gap: spacing.md,
           }}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={() => load(true)}
+              tintColor={colors.primary}
+            />
+          }
         >
-          <Text style={[typography.heading, { color: colors.textPrimary }]}>
-            GoJobSync Career Packages
-          </Text>
-          <Text style={[typography.caption, { color: colors.textSecondary, marginTop: 4 }]}>
-            Unlock AI resume analysis, personal portfolio, mock interviews, and recruiter contacts.
-          </Text>
-        </View>
-
-        {/* Purchased Package Status */}
-        {activeSubs.length > 0 ? (
           <View
-            style={[
-              shadows.card,
-              {
-                backgroundColor: colors.card,
-                borderRadius: 16,
-                borderWidth: 1,
-                borderColor: colors.successText,
-                padding: spacing.lg,
-                gap: spacing.xs,
-              },
-            ]}
-          >
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-              <Ionicons name="checkmark-circle" size={18} color={colors.successText} />
-              <Text style={[typography.heading, { color: colors.textPrimary, fontSize: 15 }]}>
-                Active Purchased Packages
-              </Text>
-            </View>
-            {activeSubs.map((sub) => (
-              <View
-                key={sub.id}
-                style={{
-                  flexDirection: 'row',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  paddingTop: 6,
-                  borderTopWidth: 1,
-                  borderTopColor: colors.cardBorder,
-                }}
-              >
-                <Text style={{ color: colors.textPrimary, fontFamily: fontFamily.semibold, fontSize: 13 }}>
-                  {sub.planName}
-                </Text>
-                <Text style={{ color: colors.successText, fontFamily: fontFamily.medium, fontSize: 12 }}>
-                  {sub.expiresAt ? `Active • Valid until ${formatDate(sub.expiresAt)}` : 'Active'}
-                </Text>
-              </View>
-            ))}
-          </View>
-        ) : null}
-
-        {loading ? (
-          <View style={{ paddingVertical: spacing.xl, alignItems: 'center' }}>
-            <ActivityIndicator color={colors.primary} />
-          </View>
-        ) : null}
-
-        {/* Package Cards */}
-        {resolvedList.map((pkg) => {
-          const { item, priceText, purchased, purchaseStatus, expiresAt, remainingText, durationDays } = pkg;
-          return (
-            <View
-              key={item.key}
-              style={[
-                shadows.card,
-                {
-                  backgroundColor: colors.card,
-                  borderRadius: 16,
-                  borderWidth: 1,
-                  borderColor: purchased ? colors.successText : colors.cardBorder,
-                  padding: spacing.lg,
-                  gap: spacing.sm,
-                },
-              ]}
-            >
-              <View style={styles.cardHeader}>
-                <View
-                  style={[
-                    styles.iconBox,
-                    { backgroundColor: colors.emptyCircle, borderRadius: radius.sm },
-                  ]}
-                >
-                  <Ionicons name={item.icon} size={18} color={colors.icon} />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={[typography.heading, { color: colors.textPrimary, fontSize: 15 }]}>
-                    {item.title}
-                  </Text>
-                  <Text style={{ color: colors.textSecondary, fontSize: 11 }}>
-                    {item.subtitle
-                      ? `${item.subtitle}${durationDays ? ` • Valid ${durationDays} days` : ''}`
-                      : durationDays
-                        ? `Valid ${durationDays} days`
-                        : ''}
-                  </Text>
-                </View>
-                <View style={{ alignItems: 'flex-end', gap: 4 }}>
-                  <Text style={{ color: colors.textPrimary, fontFamily: fontFamily.bold, fontSize: 15 }}>
-                    {priceText}
-                  </Text>
-                  <View
-                    style={{
-                      flexDirection: 'row',
-                      alignItems: 'center',
-                      gap: 4,
-                      backgroundColor: purchased ? colors.successTint : colors.emptyCircle,
-                      borderRadius: radius.pill,
-                      paddingHorizontal: 8,
-                      paddingVertical: 2,
-                    }}
-                  >
-                    <Ionicons
-                      name={purchased ? 'checkmark-circle' : 'lock-closed'}
-                      size={11}
-                      color={purchased ? colors.successText : colors.icon}
-                    />
-                    <Text
-                      style={{
-                        color: purchased ? colors.successText : colors.icon,
-                        fontFamily: fontFamily.bold,
-                        fontSize: 10,
-                      }}
-                    >
-                      {purchased ? 'Active' : 'Locked'}
-                    </Text>
-                  </View>
-                </View>
-              </View>
-
-              <Text style={[typography.caption, { color: colors.textSecondary }]}>
-                {item.description}
-              </Text>
-
-              {!purchased && purchaseStatus && purchaseStatus !== 'active' ? (
-                <View
-                  style={{
-                    backgroundColor: colors.inputBg,
-                    borderWidth: 1,
-                    borderColor: colors.inputBorder,
-                    borderRadius: radius.sm,
-                    paddingHorizontal: spacing.md,
-                    paddingVertical: 6,
-                  }}
-                >
-                  <Text style={{ color: colors.warningText, fontFamily: fontFamily.semibold, fontSize: 12 }}>
-                    Payment status: {purchaseStatus.toUpperCase()}
-                  </Text>
-                </View>
-              ) : null}
-
-              {purchased && (expiresAt || remainingText) ? (
-                <View
-                  style={{
-                    backgroundColor: colors.successTint,
-                    borderRadius: radius.sm,
-                    paddingHorizontal: spacing.md,
-                    paddingVertical: 6,
-                  }}
-                >
-                  <Text style={{ color: colors.successText, fontFamily: fontFamily.medium, fontSize: 12 }}>
-                    {[
-                      remainingText,
-                      expiresAt ? `Valid until ${formatDate(expiresAt)}` : null,
-                    ]
-                      .filter(Boolean)
-                      .join(' • ')}
-                  </Text>
-                </View>
-              ) : null}
-
-              {item.subSections ? (
-                <View style={{ gap: spacing.sm, marginTop: 2 }}>
-                  {item.subSections.map((sub) => (
-                    <View
-                      key={sub.index}
-                      style={{
-                        backgroundColor: colors.inputBg,
-                        borderRadius: radius.sm,
-                        borderWidth: 1,
-                        borderColor: colors.inputBorder,
-                        padding: spacing.md,
-                        gap: 5,
-                      }}
-                    >
-                      <Text style={{ color: colors.textPrimary, fontFamily: fontFamily.bold, fontSize: 13 }}>
-                        {sub.index}. {sub.title}
-                      </Text>
-                      {sub.items.map((line) => (
-                        <View key={line} style={styles.bulletRow}>
-                          <Ionicons name="checkmark-circle" size={14} color={colors.icon} style={{ marginTop: 2 }} />
-                          <Text style={[typography.caption, { color: colors.textSecondary, flex: 1, fontSize: 12 }]}>
-                            {line}
-                          </Text>
-                        </View>
-                      ))}
-                    </View>
-                  ))}
-                </View>
-              ) : (
-                <View style={{ gap: 5 }}>
-                  {item.benefits.map((b) => (
-                    <View key={b} style={styles.bulletRow}>
-                      <Ionicons name="checkmark-circle" size={15} color={colors.icon} style={{ marginTop: 1 }} />
-                      <Text style={[typography.caption, { color: colors.textSecondary, flex: 1, fontSize: 13 }]}>
-                        {b}
-                      </Text>
-                    </View>
-                  ))}
-                </View>
-              )}
-
-              <Pressable
-                onPress={() => buyPackage(pkg)}
-                style={({ pressed }) => [
-                  styles.ctaBtn,
-                  {
-                    backgroundColor: purchased
-                      ? 'transparent'
-                      : pressed
-                        ? colors.primaryButtonPressed
-                        : colors.primaryButtonBg,
-                    borderWidth: purchased ? 1 : 0,
-                    borderColor: colors.icon,
-                    borderRadius: radius.sm,
-                    marginTop: 4,
-                  },
-                ]}
-              >
-                <Text
-                  style={{
-                    color: purchased ? colors.textPrimary : colors.primaryButtonText,
-                    fontFamily: fontFamily.bold,
-                    fontSize: 13,
-                  }}
-                >
-                  {purchased
-                    ? item.key === 'portfolio_generator'
-                      ? 'View Portfolio'
-                      : 'Purchased • Renew Plan'
-                    : item.key === 'dynamic_resume'
-                      ? 'Buy'
-                      : 'Buy Now'}
-                </Text>
-              </Pressable>
-            </View>
-          );
-        })}
-
-        {/* Purchase History & PDF Invoices */}
-        <View
-          style={[
-            shadows.card,
-            {
+            style={{
               backgroundColor: colors.card,
               borderRadius: 16,
               borderWidth: 1,
               borderColor: colors.cardBorder,
               padding: spacing.lg,
-              gap: spacing.sm,
-            },
-          ]}
-        >
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-            <Ionicons name="receipt-outline" size={18} color={colors.primary} />
-            <Text style={[typography.heading, { color: colors.textPrimary, fontSize: 15 }]}>
-              Purchase History &amp; Invoices
+              gap: 6,
+            }}
+          >
+            <Text style={[typography.title, { color: colors.textPrimary }]}>
+              GoJobSync Career Plans
             </Text>
-          </View>
-          {invoices.length === 0 ? (
-            <Text style={[typography.caption, { color: colors.textSecondary }]}>
-              No completed purchases yet.
+            <Text style={[typography.body, { color: colors.textSecondary, fontSize: 13 }]}>
+              Unlock AI Mock Interviews, ATS Resume Score, Portfolio Generator, and Verified HR Contacts for 30 days.
             </Text>
-          ) : (
-            invoices.map((inv) => (
-              <View
-                key={inv.id}
-                style={{
-                  borderTopWidth: 1,
-                  borderTopColor: colors.cardBorder,
-                  paddingTop: spacing.sm,
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: spacing.sm,
-                }}
-              >
+            {data?.isActive && data.activePlanName ? (
+              <View style={[styles.activeBanner, { backgroundColor: colors.successTint, borderRadius: radius.sm }]}>
+                <Ionicons name="checkmark-circle" size={18} color={colors.successText} />
                 <View style={{ flex: 1 }}>
-                  <Text style={{ color: colors.textPrimary, fontFamily: fontFamily.bold, fontSize: 13 }}>
-                    {inv.planName}
+                  <Text style={{ color: colors.successText, fontFamily: fontFamily.bold, fontSize: 13 }}>
+                    {data.activePlanName} • Active until {activeUntil}
                   </Text>
-                  <Text style={{ color: colors.textSecondary, fontSize: 11, marginTop: 2 }}>
-                    {inv.invoiceNumber} • ₹{Number(inv.totalAmount).toFixed(2)} • {formatDate(inv.paidAt || inv.createdAt)}
+                  <Text style={{ color: colors.textSecondary, fontSize: 12, marginTop: 2 }}>
+                    {data.limits.mockInterviewsLeft} of {data.limits.mockInterviewsLimit} mock interviews left
+                    {data.limits.hrContactsLimit > 0
+                      ? ` • ${data.limits.hrContactsLeft} of ${data.limits.hrContactsLimit} HR contacts left`
+                      : ''}
                   </Text>
                 </View>
-                <Pressable
-                  onPress={() =>
-                    openAuthenticatedCareerPath(
-                      inv.pdfUrl || `/api/candidate/invoices/${inv.id}/pdf`
-                    ).catch(() =>
-                      showAlert({
-                        type: 'error',
-                        title: 'Unavailable',
-                        message: 'Could not open invoice PDF.',
-                      })
-                    )
-                  }
-                  style={{
-                    backgroundColor: colors.softBlue,
-                    borderWidth: 1,
-                    borderColor: colors.primary,
-                    borderRadius: radius.sm,
-                    paddingHorizontal: 10,
-                    paddingVertical: 6,
-                    flexDirection: 'row',
-                    alignItems: 'center',
-                    gap: 4,
-                  }}
-                >
-                  <Ionicons name="download-outline" size={14} color={colors.primary} />
-                  <Text style={{ color: colors.primary, fontFamily: fontFamily.bold, fontSize: 12 }}>
-                    PDF
-                  </Text>
-                </Pressable>
               </View>
-            ))
+            ) : null}
+          </View>
+
+          {loading ? (
+            <View style={{ paddingVertical: spacing.xl, alignItems: 'center' }}>
+              <ActivityIndicator color={colors.primary} />
+            </View>
+          ) : (
+            plans.map((plan) => {
+              const isCurrent = activePlanId === plan.planId;
+              const isBusy = busyProductId === plan.productId;
+              return (
+                <View
+                  key={plan.planId}
+                  style={[
+                    shadows.card,
+                    {
+                      backgroundColor: colors.card,
+                      borderRadius: 18,
+                      borderWidth: isCurrent || plan.mostPopular ? 2 : 1,
+                      borderColor: isCurrent
+                        ? colors.successText
+                        : plan.mostPopular
+                          ? '#2BB3B8'
+                          : colors.cardBorder,
+                      padding: spacing.lg,
+                      gap: spacing.sm,
+                    },
+                  ]}
+                >
+                  <View style={styles.cardHeader}>
+                    <View style={{ flex: 1 }}>
+                      {plan.mostPopular ? (
+                        <View style={styles.popularBadge}>
+                          <Text style={styles.popularText}>MOST POPULAR</Text>
+                        </View>
+                      ) : null}
+                      <Text style={[typography.title, { color: colors.textPrimary, fontSize: 18 }]}>
+                        {plan.planName}
+                      </Text>
+                      <Text style={{ color: colors.textSecondary, fontSize: 12, marginTop: 2 }}>
+                        {plan.durationDays} days access
+                      </Text>
+                    </View>
+                    <View style={{ alignItems: 'flex-end' }}>
+                      <Text style={{ color: colors.textPrimary, fontFamily: fontFamily.bold, fontSize: 22 }}>
+                        ₹{plan.priceInr}
+                      </Text>
+                      <Text style={{ color: colors.textSecondary, fontSize: 11 }}>+ {plan.gstRate}% GST</Text>
+                    </View>
+                  </View>
+
+                  {isCurrent && activeUntil ? (
+                    <Text style={{ color: colors.successText, fontFamily: fontFamily.semibold, fontSize: 12 }}>
+                      Active until {activeUntil}
+                    </Text>
+                  ) : null}
+
+                  <View style={{ gap: 6, marginTop: 4 }}>
+                    {plan.features.map((feat) => (
+                      <View key={feat} style={styles.bulletRow}>
+                        <Ionicons name="checkmark-circle" size={16} color="#2BB3B8" style={{ marginTop: 2 }} />
+                        <Text style={{ color: colors.textPrimary, fontSize: 13, flex: 1 }}>{feat}</Text>
+                      </View>
+                    ))}
+                  </View>
+
+                  <Pressable
+                    onPress={() => handleBuy(plan)}
+                    disabled={Boolean(busyProductId)}
+                    style={[
+                      styles.ctaBtn,
+                      {
+                        backgroundColor: isCurrent ? colors.chipBg : '#98E8DE',
+                        borderRadius: radius.md,
+                        marginTop: 6,
+                      },
+                    ]}
+                  >
+                    {isBusy ? (
+                      <ActivityIndicator color="#1F3266" />
+                    ) : (
+                      <Text style={{ color: '#1F3266', fontFamily: fontFamily.bold, fontSize: 14 }}>
+                        {isCurrent ? 'Extend 30 Days' : `Buy ${plan.planName}`}
+                      </Text>
+                    )}
+                  </Pressable>
+                </View>
+              );
+            })
           )}
-        </View>
-      </ScrollView>
-      <CheckoutModal
-        visible={checkoutPkg !== null}
-        pkg={checkoutPkg}
-        onClose={() => setCheckoutPkg(null)}
-        onSuccess={() => {
-          const title = checkoutPkg?.item.title || 'Package';
-          setCheckoutPkg(null);
-          load(true);
-          showAlert({
-            type: 'success',
-            title: 'Purchase Confirmed',
-            message: `${title} is now active in your account.`,
-          });
-        }}
-      />
+
+          <Pressable
+            onPress={handleRestore}
+            disabled={restoring}
+            style={[
+              styles.restoreBtn,
+              {
+                borderColor: colors.border,
+                borderRadius: radius.md,
+                backgroundColor: colors.surface,
+              },
+            ]}
+          >
+            {restoring ? (
+              <ActivityIndicator color={colors.primary} />
+            ) : (
+              <Text style={{ color: colors.textPrimary, fontFamily: fontFamily.semibold, fontSize: 14 }}>
+                Restore Purchases
+              </Text>
+            )}
+          </Pressable>
+
+          <View style={styles.legalRow}>
+            <Pressable onPress={() => Linking.openURL('https://www.gojobsync.com/terms-and-conditions')}>
+              <Text style={{ color: colors.link, fontSize: 12, fontFamily: fontFamily.semibold }}>
+                Terms & Conditions
+              </Text>
+            </Pressable>
+            <Text style={{ color: colors.textSecondary, fontSize: 12 }}>•</Text>
+            <Pressable onPress={() => Linking.openURL('https://www.gojobsync.com/privacy-policy')}>
+              <Text style={{ color: colors.link, fontSize: 12, fontFamily: fontFamily.semibold }}>
+                Privacy Policy
+              </Text>
+            </Pressable>
+          </View>
+        </ScrollView>
       </AuthGate>
     </ScreenBackground>
   );
 }
 
 const styles = StyleSheet.create({
+  activeBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    padding: 12,
+    marginTop: 6,
+  },
   cardHeader: {
     flexDirection: 'row',
     alignItems: 'flex-start',
     gap: 10,
   },
-  iconBox: {
-    width: 34,
-    height: 34,
-    alignItems: 'center',
-    justifyContent: 'center',
+  popularBadge: {
+    alignSelf: 'flex-start',
+    backgroundColor: '#1F3266',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
+    marginBottom: 6,
+  },
+  popularText: {
+    color: '#98E8DE',
+    fontSize: 10,
+    fontFamily: 'Inter_700Bold',
+    letterSpacing: 0.6,
   },
   bulletRow: {
     flexDirection: 'row',
@@ -527,8 +387,21 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   ctaBtn: {
-    minHeight: 42,
+    minHeight: 44,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  restoreBtn: {
+    minHeight: 44,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  legalRow: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 10,
+    marginTop: 4,
   },
 });

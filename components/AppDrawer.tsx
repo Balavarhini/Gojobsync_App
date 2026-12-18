@@ -111,7 +111,7 @@ function DrawerContent({
   const router = useRouter();
   const pathname = usePathname();
   const insets = useSafeAreaInsets();
-  const { candidate, saveProfile, refreshProfile, logout } = useAuth();
+  const { candidate, saveProfile, refreshProfile, logout, entitlementsData } = useAuth();
   const { colors, radius, spacing, typography, fontFamily } = useTheme();
   const [selectedPkg, setSelectedPkg] = useState<ResolvedPackageInfo | null>(null);
   const [checkoutPkg, setCheckoutPkg] = useState<ResolvedPackageInfo | null>(null);
@@ -328,6 +328,17 @@ function DrawerContent({
           })}
 
           <SectionLabel label="CAREER PACKAGES" />
+          <DrawerRow
+            icon="sparkles-outline"
+            label="GoJobSync Plans"
+            subtitle={
+              entitlementsData?.isActive && entitlementsData?.expiresAt
+                ? `${entitlementsData.activePlanName} • Active until ${new Date(entitlementsData.expiresAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })} (${entitlementsData.limits.mockInterviewsLeft} of ${entitlementsData.limits.mockInterviewsLimit} mock interviews left)`
+                : 'Career Pro, Student & Ultimate'
+            }
+            accent={Boolean(entitlementsData?.isActive)}
+            onPress={() => go('/packages')}
+          />
           {MENU_CAREER_PACKAGES.map((pkgItem) => {
             const resolved = resolvePackageInfo(pkgItem, livePackages, candidate);
             return (
@@ -343,7 +354,10 @@ function DrawerContent({
                   if (!candidate) {
                     return go('/login');
                   }
-                  setLockedTitle(resolved.purchased ? null : pkgItem.title);
+                  if (!resolved.purchased) {
+                    return go('/packages');
+                  }
+                  setLockedTitle(null);
                   setLockedReason(null);
                   setRequiresBuilderCta(false);
                   setSelectedPkg(resolved);

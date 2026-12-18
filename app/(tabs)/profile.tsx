@@ -98,7 +98,7 @@ type SectionKey = 'personal' | 'skills' | 'location' | 'preferences' | null;
 function ProfileForm() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { candidate, saveProfile, refreshProfile, completeAlreadyVerified, logout } = useAuth();
+  const { candidate, saveProfile, refreshProfile, completeAlreadyVerified, logout, entitlementsData } = useAuth();
   const { colors, brand, radius, spacing, typography, shadows, fontFamily } = useTheme();
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [verifyBannerDismissed, setVerifyBannerDismissed] = useState(false);
@@ -444,7 +444,9 @@ function ProfileForm() {
       setReviewOpen(true);
       showSuccessToast('Resume uploaded');
     } catch (e: any) {
-      showRequestErrorAlert(e, { title: 'Resume upload failed' });
+      if (e?.code !== 'EMAIL_NOT_VERIFIED') {
+        showRequestErrorAlert(e, { title: 'Resume upload failed' });
+      }
     } finally {
       setResumeBusy(false);
     }
@@ -808,6 +810,31 @@ function ProfileForm() {
               <Text style={[typography.caption, { color: '#D5E2E9', marginTop: 4 }]} numberOfLines={1}>
                 {candidate.headline}
               </Text>
+            ) : null}
+            {entitlementsData?.isActive && entitlementsData.activePlanName ? (
+              <Pressable
+                onPress={() => router.push('/packages')}
+                style={{
+                  marginTop: 8,
+                  alignSelf: 'flex-start',
+                  backgroundColor: 'rgba(152, 232, 222, 0.16)',
+                  borderRadius: 10,
+                  paddingHorizontal: 10,
+                  paddingVertical: 5,
+                }}
+              >
+                <Text style={{ color: '#98E8DE', fontFamily: fontFamily.semibold, fontSize: 11 }}>
+                  {entitlementsData.activePlanName} • Active until{' '}
+                  {entitlementsData.expiresAt
+                    ? new Date(entitlementsData.expiresAt).toLocaleDateString('en-IN', {
+                        day: 'numeric',
+                        month: 'short',
+                        year: 'numeric',
+                      })
+                    : ''}
+                  {` (${entitlementsData.limits.mockInterviewsLeft} of ${entitlementsData.limits.mockInterviewsLimit} mock interviews left)`}
+                </Text>
+              </Pressable>
             ) : null}
             {candidate.photoUrl ? (
               <Pressable onPress={removePhoto} style={{ marginTop: 4, alignSelf: 'flex-start' }}>

@@ -438,42 +438,58 @@ export type Candidate = {
   updatedAt?: string;
 };
 
-export function uploadWithProgress<T = any>(
+export async function uploadWithProgress<T = any>(
   path: string,
   formData: FormData,
-  onProgress?: (pct: number) => void
+  onProgress?: (pct: number) => void,
+  retried = false
 ): Promise<T> {
-  if (!API_URL) return Promise.reject(new ApiError('EXPO_PUBLIC_API_URL is not set (see README).', 0));
-  return new Promise((resolve, reject) => {
+  if (!API_URL) throw new ApiError('EXPO_PUBLIC_API_URL is not set (see README).', 0);
+  if (isInsecureReleaseApiUrl(API_URL)) {
+    throw new ApiError('Secure HTTPS connection is required.', 0, path, 'POST');
+  }
+  const token = memToken || (await getItem(STORAGE_KEYS.AUTH_TOKEN).catch(() => null));
+  if (token && !memToken) memToken = token;
+
+  const result = await new Promise<{ status: number; text: string }>((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open('POST', `${API_URL}${path}`);
-    if (memToken) xhr.setRequestHeader('Authorization', `Bearer ${memToken}`);
+    if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`);
     xhr.upload.onprogress = (ev) => {
       if (ev.lengthComputable && onProgress) {
         onProgress(Math.round((ev.loaded / ev.total) * 100));
       }
     };
-    xhr.onload = () => {
-      let data: any = null;
-      try { data = xhr.responseText ? JSON.parse(xhr.responseText) : null; } catch { /* non-JSON */ }
-      if (xhr.status >= 200 && xhr.status < 300) {
-        resolve(data as T);
-      } else {
-        handleEmailNotVerified(data?.code);
-        if (typeof __DEV__ !== 'undefined' && __DEV__) {
-          const snippet = xhr.responseText ? xhr.responseText.slice(0, 300) : '(empty body)';
-          console.log(`[API Upload Error] POST ${API_URL}${path} -> ${xhr.status}`, snippet);
-        }
-        const fallbackMsg =
-          xhr.status >= 500
-            ? 'Please try again in a moment.'
-            : 'Upload could not be completed. Please try again.';
-        reject(new ApiError(data?.error || data?.message || fallbackMsg, xhr.status, path, 'POST', data?.code));
-      }
-    };
-    xhr.onerror = () => reject(new ApiError('Network error during upload.', 0));
+    xhr.onload = () => resolve({ status: xhr.status, text: xhr.responseText || '' });
+    xhr.onerror = () => reject(new ApiError('Network error during upload.', 0, path, 'POST'));
     xhr.send(formData);
   });
+
+  let data: any = null;
+  try { data = result.text ? JSON.parse(result.text) : null; } catch { /* non-JSON */ }
+
+  if (result.status >= 200 && result.status < 300) {
+    touchSessionActivity();
+    return data as T;
+  }
+
+  if (result.status === 401 && !retried) {
+    const nextTok = await tryRefreshSession();
+    if (nextTok) {
+      return uploadWithProgress<T>(path, formData, onProgress, true);
+    }
+  }
+
+  handleEmailNotVerified(data?.code);
+  if (typeof __DEV__ !== 'undefined' && __DEV__) {
+    const snippet = result.text ? result.text.slice(0, 300) : '(empty body)';
+    console.log(`[API Upload Error] POST ${API_URL}${path} -> ${result.status}`, snippet);
+  }
+  const fallbackMsg =
+    result.status >= 500
+      ? 'Please try again in a moment.'
+      : 'Upload could not be completed. Please try again.';
+  throw new ApiError(data?.error || data?.message || fallbackMsg, result.status, path, 'POST', data?.code);
 }
 
 export const parseSkills = (s?: string | null): string[] => {

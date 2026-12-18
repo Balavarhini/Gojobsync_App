@@ -1,6 +1,6 @@
 import { useCallback, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { api, Application, Candidate, Job, parseSkills } from '../../lib/api';
+import { api, ApiError, Application, Candidate, Job, parseSkills } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { showRequestErrorAlert } from '../../lib/feedback';
 
@@ -154,6 +154,25 @@ export function useHomeData() {
       try {
         return await api<HomeApiResponse>('/api/mobile/home');
       } catch (err) {
+        if (err instanceof ApiError && err.status === 404) {
+          const [jobsRes, appsRes, nearRes] = await Promise.all([
+            api<{ jobs: Job[] }>('/api/mobile/jobs?page=1&limit=40'),
+            candidateId
+              ? api<Application[]>('/api/mobile/applications').catch(() => [] as Application[])
+              : Promise.resolve([] as Application[]),
+            savedLocation
+              ? api<{ total?: number }>(
+                  `/api/mobile/jobs?page=1&limit=1&location=${encodeURIComponent(savedLocation)}`
+                ).catch(() => ({ total: 0 }))
+              : Promise.resolve({ total: 0 }),
+          ]);
+          return {
+            jobs: Array.isArray(jobsRes?.jobs) ? jobsRes.jobs : [],
+            applications: Array.isArray(appsRes) ? appsRes : [],
+            nearbyCount: nearRes?.total || 0,
+            unreadMessages,
+          };
+        }
         showRequestErrorAlert(err, {
           title: 'Could not load Home',
           onRetry: () => { refetch(); },

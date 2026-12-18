@@ -21,6 +21,10 @@ import {
   touchSessionActivity,
 } from './api';
 import { authenticateWithBiometrics, disableBiometricLogin } from './biometrics';
+import {
+  initPurchasesForUser,
+  UserEntitlementsPayload,
+} from './purchases';
 import { registerForPushNotificationsAfterLogin, unregisterPushTokenBeforeLogout } from './notifications';
 import { prefetchHomeAndJobs, queryClient } from './queryClient';
 import { getItem, saveItem, STORAGE_KEYS } from './secureStorage';
@@ -60,6 +64,8 @@ type Ctx = {
   saveProfile: (patch: Record<string, unknown>) => Promise<void>;
   refreshProfile: () => Promise<void>;
   refreshLists: () => Promise<void>;
+  entitlementsData: UserEntitlementsPayload | null;
+  refreshEntitlements: () => Promise<UserEntitlementsPayload | null>;
   profileComplete: boolean;
 };
 
@@ -114,6 +120,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [appliedIds, setAppliedIds] = useState<Set<string>>(new Set());
   const [unreadMessages, setUnreadMessages] = useState(0);
   const [readMessageIds, setReadMessageIds] = useState<Set<string>>(new Set());
+  const [entitlementsData, setEntitlementsData] = useState<UserEntitlementsPayload | null>(null);
   const candidateRef = useRef<Candidate | null>(null);
   const refreshListsRef = useRef<() => Promise<void>>(async () => { });
   candidateRef.current = candidate;
@@ -237,6 +244,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     []
   );
 
+  const refreshEntitlements = useCallback(async () => {
+    try {
+      const data = await api<UserEntitlementsPayload>('/api/mobile/me/entitlements');
+      setEntitlementsData(data);
+      return data;
+    } catch {
+      return null;
+    }
+  }, []);
+
   const refreshLists = useCallback(async () => {
     if (!candidateRef.current) return;
     try {
@@ -249,8 +266,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (candidateRef.current?.emailVerified !== false) {
         refreshUnreadMessages().catch(() => { });
       }
+      if (candidateRef.current?.id) {
+        refreshEntitlements().catch(() => { });
+        initPurchasesForUser(candidateRef.current.id).catch(() => { });
+      }
     } catch { /* non-fatal */ }
-  }, [refreshUnreadMessages]);
+  }, [refreshUnreadMessages, refreshEntitlements]);
   refreshListsRef.current = refreshLists;
 
   const refreshProfile = useCallback(async () => {
@@ -262,7 +283,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
     candidateRef.current = next;
     setCandidate(next);
-  }, []);
+    refreshEntitlements().catch(() => { });
+  }, [refreshEntitlements]);
 
   const initializeApp = useCallback(async () => {
     setBooting(true);
@@ -551,8 +573,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     refreshUnreadMessages, markMessageRead, markAllMessagesRead, verifyEmailOtp, completeAlreadyVerified,
     login, verify2FA, loginWithBiometrics,
     register, logout, toggleSave, apply, saveProfile, refreshProfile, refreshLists,
+    entitlementsData, refreshEntitlements,
     profileComplete: isProfileComplete(candidate),
-  }), [candidate, booting, initError, initializeApp, savedIds, appliedIds, unreadMessages, readMessageIds, refreshUnreadMessages, markMessageRead, markAllMessagesRead, verifyEmailOtp, completeAlreadyVerified, login, verify2FA, loginWithBiometrics, register, logout, toggleSave, apply, saveProfile, refreshProfile, refreshLists]);
+  }), [candidate, booting, initError, initializeApp, savedIds, appliedIds, unreadMessages, readMessageIds, refreshUnreadMessages, markMessageRead, markAllMessagesRead, verifyEmailOtp, completeAlreadyVerified, login, verify2FA, loginWithBiometrics, register, logout, toggleSave, apply, saveProfile, refreshProfile, refreshLists, entitlementsData, refreshEntitlements]);
 
   return <AuthCtx.Provider value={value}>{children}</AuthCtx.Provider>;
 }
