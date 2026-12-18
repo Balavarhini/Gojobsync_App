@@ -20,12 +20,14 @@ function toTitleCase(word: string): string {
 export function HomeHeader({
   candidate,
   unreadCount,
+  seasonalName,
   onPressNotifications,
   onPressProfile,
   onPressMenu,
 }: {
   candidate: Candidate | null;
   unreadCount: number;
+  seasonalName?: string | null;
   onPressNotifications: () => void;
   onPressProfile: () => void;
   onPressMenu: () => void;
@@ -57,6 +59,20 @@ export function HomeHeader({
       }
       rightAccessory={
         <>
+          {seasonalName ? (
+            <Ionicons
+              name={
+                seasonalName === 'christmas'
+                  ? 'snow-outline'
+                  : seasonalName === 'newyear'
+                    ? 'sparkles-outline'
+                    : 'flame-outline'
+              }
+              size={18}
+              color={seasonalName === 'christmas' ? '#98E8DE' : '#FCD34D'}
+              style={{ marginRight: 2 }}
+            />
+          ) : null}
           <Pressable
             onPress={onPressNotifications}
             style={styles.bellBtn}

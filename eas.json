@@ -4,12 +4,12 @@
     "preview": {
       "distribution": "internal",
       "android": { "buildType": "apk" },
-      "env": { "EXPO_PUBLIC_API_URL": "https://www.gojobsync.com" }
+      "env": { "EXPO_PUBLIC_API_URL": "https://gojobsync-backend.vercel.app" }
     },
     "production": {
       "android": { "buildType": "app-bundle" },
       "ios": { "buildConfiguration": "Release" },
-      "env": { "EXPO_PUBLIC_API_URL": "https://www.gojobsync.com" }
+      "env": { "EXPO_PUBLIC_API_URL": "https://gojobsync-backend.vercel.app" }
     }
   }
 }

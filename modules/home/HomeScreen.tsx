@@ -1,8 +1,10 @@
+import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import React from 'react';
-import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useDrawer } from '../../components/AppDrawer';
+import { useSeasonalTheme } from '../../lib/seasonalTheme';
 import { ApplicationTracker } from './ApplicationTracker';
 import { CareerTipCard } from './CareerTipCard';
 import { CategoryGrid, CategoryItem } from './CategoryGrid';
@@ -16,7 +18,8 @@ import { useHomeData } from './useHomeData';
 import { useTheme } from '../../lib/theme';
 
 function HomeSkeleton() {
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
+  const { theme: seasonal, dismissed: seasonDismissed, dismiss: dismissSeason } = useSeasonalTheme();
   return (
     <View style={styles.skeletonWrap}>
       <View style={[styles.skelCard, { backgroundColor: colors.skeleton }]} />
@@ -30,7 +33,8 @@ export function HomeScreen() {
   const router = useRouter();
   const drawer = useDrawer();
   const insets = useSafeAreaInsets();
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
+  const { theme: seasonal, dismissed: seasonDismissed, dismiss: dismissSeason } = useSeasonalTheme();
   const {
     candidate,
     unreadMessages,
@@ -64,6 +68,7 @@ export function HomeScreen() {
       <HomeHeader
         candidate={candidate}
         unreadCount={unreadMessages}
+        seasonalName={seasonal?.name}
         onPressMenu={drawer.open}
         onPressNotifications={() => router.push('/notifications')}
         onPressProfile={() => router.push(candidate ? '/(tabs)/profile' : '/login')}
@@ -82,6 +87,36 @@ export function HomeScreen() {
           />
         }
       >
+        {seasonal && !seasonDismissed ? (
+          <View
+            style={[
+              styles.seasonBanner,
+              {
+                backgroundColor: isDark ? '#152A4A' : '#ECFDF5',
+                borderColor: seasonal.name === 'christmas' ? '#2BB3B8' : '#F59E0B',
+              },
+            ]}
+          >
+            <Ionicons
+              name={
+                seasonal.name === 'christmas'
+                  ? 'snow-outline'
+                  : seasonal.name === 'newyear'
+                    ? 'sparkles-outline'
+                    : 'flame-outline'
+              }
+              size={18}
+              color={seasonal.name === 'christmas' ? '#2BB3B8' : '#D97706'}
+            />
+            <Text style={[styles.seasonText, { color: colors.textPrimary }]} numberOfLines={2}>
+              {seasonal.bannerText}
+            </Text>
+            <Pressable onPress={dismissSeason} hitSlop={8} accessibilityLabel="Dismiss seasonal banner">
+              <Ionicons name="close" size={16} color={colors.textSecondary} />
+            </Pressable>
+          </View>
+        ) : null}
+
         {showCompletionCard ? (
           <ProfileCompletionCard
             percentage={profilePct}
@@ -146,5 +181,22 @@ const styles = StyleSheet.create({
   skelCard: {
     height: 132,
     borderRadius: 16,
+  },
+  seasonBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginHorizontal: 16,
+    marginTop: 14,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: 12,
+    borderWidth: 1,
+  },
+  seasonText: {
+    flex: 1,
+    fontFamily: 'Inter_600SemiBold',
+    fontSize: 12,
+    lineHeight: 17,
   },
 });

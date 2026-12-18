@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Animated, Easing, Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { AccessibilityInfo, Animated, Easing, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
+import { fetchSeasonalTheme, SeasonalTheme } from '../lib/seasonalTheme';
 
 const NAVY = '#0A2E5C';
 const TURQUOISE = '#06B6D4';
@@ -17,11 +18,31 @@ export function SplashOverlay({
   onRetry?: () => void;
 }) {
   const [hidden, setHidden] = useState(false);
+  const [seasonal, setSeasonal] = useState<SeasonalTheme | null>(null);
+  const [reduceMotion, setReduceMotion] = useState(false);
   const mountTimeRef = useRef(Date.now());
   const fade = useRef(new Animated.Value(1)).current;
   const logoScale = useRef(new Animated.Value(0.9)).current;
   const logoOpacity = useRef(new Animated.Value(0)).current;
   const spin = useRef(new Animated.Value(0)).current;
+  const drift = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    AccessibilityInfo.isReduceMotionEnabled().then((v) => setReduceMotion(Boolean(v))).catch(() => {});
+    fetchSeasonalTheme().then((t) => setSeasonal(t)).catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    if (!seasonal || reduceMotion) return;
+    const anim = Animated.timing(drift, {
+      toValue: 1,
+      duration: 2600,
+      easing: Easing.out(Easing.quad),
+      useNativeDriver: true,
+    });
+    anim.start();
+    return () => anim.stop();
+  }, [seasonal, reduceMotion, drift]);
 
   useEffect(() => {
     Animated.parallel([
@@ -88,6 +109,62 @@ export function SplashOverlay({
       {/* Subtle bottom-right curved waves */}
       <View style={styles.bottomWaveTurquoise} />
       <View style={styles.bottomWaveNavy} />
+
+      {seasonal ? (
+        <Animated.View
+          pointerEvents="none"
+          style={[
+            StyleSheet.absoluteFill,
+            {
+              opacity: drift.interpolate({ inputRange: [0, 0.2, 1], outputRange: [0.3, 0.85, 0.55] }),
+              transform: [
+                {
+                  translateY: reduceMotion
+                    ? 0
+                    : drift.interpolate({ inputRange: [0, 1], outputRange: [-10, 14] }),
+                },
+              ],
+            },
+          ]}
+        >
+          <Ionicons
+            name={
+              seasonal.name === 'christmas'
+                ? 'snow-outline'
+                : seasonal.name === 'newyear'
+                  ? 'sparkles-outline'
+                  : 'flame-outline'
+            }
+            size={28}
+            color={seasonal.name === 'christmas' ? '#2BB3B8' : '#D97706'}
+            style={{ position: 'absolute', top: '20%', left: '16%' }}
+          />
+          <Ionicons
+            name={
+              seasonal.name === 'christmas'
+                ? 'snow-outline'
+                : seasonal.name === 'newyear'
+                  ? 'sparkles-outline'
+                  : 'flame-outline'
+            }
+            size={22}
+            color={seasonal.name === 'christmas' ? '#1F3266' : '#F59E0B'}
+            style={{ position: 'absolute', top: '26%', right: '18%' }}
+          />
+          <Ionicons
+            name={
+              seasonal.name === 'christmas'
+                ? 'snow-outline'
+                : seasonal.name === 'newyear'
+                  ? 'sparkles-outline'
+                  : 'flame-outline'
+            }
+            size={24}
+            color={seasonal.name === 'christmas' ? '#2BB3B8' : '#D97706'}
+            style={{ position: 'absolute', bottom: '28%', left: '22%' }}
+          />
+        </Animated.View>
+      ) : null}
 
       <Animated.View
         style={[
