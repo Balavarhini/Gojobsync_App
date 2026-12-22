@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
@@ -11,16 +12,18 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { CheckoutModal } from '../components/CheckoutModal';
 import { ScreenBackground } from '../components/ScreenBackground';
 import { AuthGate } from '../components/ui';
+import { CandidatePackage } from '../lib/api';
 import { useAuth } from '../lib/auth';
-import { showAlert, showToast } from '../lib/feedback';
 import {
-  MobilePlanInfo,
-  purchaseStoreProduct,
-  restoreStorePurchases,
-  UserEntitlementsPayload,
-} from '../lib/purchases';
+  CAREER_PACKAGE_CATALOG,
+  fetchCandidatePackages,
+  ResolvedPackageInfo,
+  resolvePackageInfo,
+} from '../lib/careerPackages';
+import { MobilePlanInfo, UserEntitlementsPayload } from '../lib/purchases';
 import { useTheme } from '../lib/theme';
 
 const FALLBACK_PLANS: MobilePlanInfo[] = [
@@ -72,6 +75,15 @@ const FALLBACK_PLANS: MobilePlanInfo[] = [
   },
 ];
 
+const PLAN_DESCRIPTIONS: Record<string, string> = {
+  career_pro_bundle:
+    'Complete career toolkit with AI Mock Interviews (3 sessions), Portfolio Generator, and ATS Resume Score.',
+  student_package:
+    'Designed for students and freshers — includes all Career Pro tools, 5 AI Mock Interviews, 2 Verified HR Contacts, and a Premium Profile Badge.',
+  ultimate_package:
+    'Our most comprehensive 30-day plan with 10 AI Mock Interviews, 5 Verified HR Contacts, Priority Career Support, and all Career Pro tools.',
+};
+
 function formatDate(iso?: string | null): string {
   if (!iso) return '';
   const d = new Date(iso);
@@ -80,21 +92,26 @@ function formatDate(iso?: string | null): string {
 }
 
 export default function CareerPackagesScreen() {
+  const { planId } = useLocalSearchParams<{ planId?: string }>();
   const insets = useSafeAreaInsets();
   const { candidate, entitlementsData, refreshEntitlements, refreshProfile } = useAuth();
   const { colors, radius, spacing, typography, shadows, fontFamily } = useTheme();
   const [data, setData] = useState<UserEntitlementsPayload | null>(entitlementsData);
   const [loading, setLoading] = useState(!entitlementsData);
   const [refreshing, setRefreshing] = useState(false);
-  const [busyProductId, setBusyProductId] = useState<string | null>(null);
-  const [restoring, setRestoring] = useState(false);
+  const [livePackages, setLivePackages] = useState<CandidatePackage[]>([]);
+  const [checkoutPkg, setCheckoutPkg] = useState<ResolvedPackageInfo | null>(null);
 
   const load = useCallback(async (isRefresh = false) => {
     if (isRefresh) setRefreshing(true);
     else if (!data) setLoading(true);
     try {
-      const fresh = await refreshEntitlements();
+      const [fresh, pkgs] = await Promise.all([
+        refreshEntitlements(),
+        fetchCandidatePackages().catch(() => [] as CandidatePackage[]),
+      ]);
       if (fresh) setData(fresh);
+      if (pkgs.length) setLivePackages(pkgs);
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -105,72 +122,34 @@ export default function CareerPackagesScreen() {
     load(false);
   }, []);
 
-  const plans = data?.plans?.length ? data.plans : FALLBACK_PLANS;
+  const allPlans = data?.plans?.length ? data.plans : FALLBACK_PLANS;
+  const filteredPlans = planId ? allPlans.filter((p) => p.planId === planId) : allPlans;
+  const plans = filteredPlans.length ? filteredPlans : allPlans;
   const activePlanId = data?.isActive ? data.activePlanId : null;
   const activeUntil = formatDate(data?.expiresAt);
 
-  const handleBuy = async (plan: MobilePlanInfo) => {
+  const handleBuy = (plan: MobilePlanInfo) => {
     if (!candidate?.id) return;
-    setBusyProductId(plan.productId);
-    try {
-      const result = await purchaseStoreProduct(candidate.id, plan.productId);
-      if (result.status === 'cancelled') {
-        showToast({ type: 'info', title: 'Purchase cancelled', message: 'No charge was made.' });
-        return;
-      }
-      if (result.status === 'pending') {
-        showAlert({
-          type: 'info',
-          title: 'Payment pending',
-          message: 'Your payment is pending confirmation from the store. Your plan will unlock automatically once confirmed.',
-        });
-        return;
-      }
-      if (result.status === 'unavailable' || result.status === 'error') {
-        showAlert({
-          type: 'warning',
-          title: 'Store purchase unavailable',
-          message: result.message,
-        });
-        return;
-      }
-      await Promise.all([refreshEntitlements(), refreshProfile()]);
-      await load(true);
-      showAlert({
-        type: 'success',
-        title: 'Plan activated!',
-        message: `${plan.planName} is now active in your GoJobSync account.`,
-      });
-    } finally {
-      setBusyProductId(null);
-    }
-  };
-
-  const handleRestore = async () => {
-    if (!candidate?.id) return;
-    setRestoring(true);
-    try {
-      const result = await restoreStorePurchases(candidate.id);
-      if (result.status !== 'success') {
-        showAlert({
-          type: 'info',
-          title: 'Restore purchases',
-          message: result.status === 'unavailable' || result.status === 'error'
-            ? result.message
-            : 'No previous store purchases found.',
-        });
-        return;
-      }
-      const fresh = await refreshEntitlements();
-      if (fresh) setData(fresh);
-      showToast({
-        type: 'success',
-        title: 'Purchases restored',
-        message: fresh?.isActive ? `${fresh.activePlanName} active until ${formatDate(fresh.expiresAt)}.` : 'Account checked.',
-      });
-    } finally {
-      setRestoring(false);
-    }
+    const catalogItem =
+      CAREER_PACKAGE_CATALOG.find((c) => c.key === plan.planId) ||
+      CAREER_PACKAGE_CATALOG.find((c) =>
+        (c.checkoutPlanName || '').toLowerCase() === (plan.planName || '').toLowerCase()
+      ) || {
+        key: plan.planId,
+        drawerLabel: plan.planName,
+        title: plan.planName,
+        icon: 'sparkles-outline' as const,
+        matchKeywords: [plan.planName.toLowerCase()],
+        checkoutPlanName: plan.planName,
+        defaultPackageId: plan.planId,
+        knownPrice: plan.priceInr,
+        knownGstRate: plan.gstRate,
+        showInPackagesMenu: true,
+        entitlementKeys: [],
+        description: '',
+        benefits: plan.features,
+      };
+    setCheckoutPkg(resolvePackageInfo(catalogItem, livePackages, candidate));
   };
 
   return (
@@ -191,39 +170,22 @@ export default function CareerPackagesScreen() {
             />
           }
         >
-          <View
-            style={{
-              backgroundColor: colors.card,
-              borderRadius: 16,
-              borderWidth: 1,
-              borderColor: colors.cardBorder,
-              padding: spacing.lg,
-              gap: 6,
-            }}
-          >
-            <Text style={[typography.title, { color: colors.textPrimary }]}>
-              GoJobSync Career Plans
-            </Text>
-            <Text style={[typography.body, { color: colors.textSecondary, fontSize: 13 }]}>
-              Unlock AI Mock Interviews, ATS Resume Score, Portfolio Generator, and Verified HR Contacts for 30 days.
-            </Text>
-            {data?.isActive && data.activePlanName ? (
-              <View style={[styles.activeBanner, { backgroundColor: colors.successTint, borderRadius: radius.sm }]}>
-                <Ionicons name="checkmark-circle" size={18} color={colors.successText} />
-                <View style={{ flex: 1 }}>
-                  <Text style={{ color: colors.successText, fontFamily: fontFamily.bold, fontSize: 13 }}>
-                    {data.activePlanName} • Active until {activeUntil}
-                  </Text>
-                  <Text style={{ color: colors.textSecondary, fontSize: 12, marginTop: 2 }}>
-                    {data.limits.mockInterviewsLeft} of {data.limits.mockInterviewsLimit} mock interviews left
-                    {data.limits.hrContactsLimit > 0
-                      ? ` • ${data.limits.hrContactsLeft} of ${data.limits.hrContactsLimit} HR contacts left`
-                      : ''}
-                  </Text>
-                </View>
+          {data?.isActive && data.activePlanName ? (
+            <View style={[styles.activeBanner, { backgroundColor: colors.successTint, borderRadius: radius.sm }]}>
+              <Ionicons name="checkmark-circle" size={18} color={colors.successText} />
+              <View style={{ flex: 1 }}>
+                <Text style={{ color: colors.successText, fontFamily: fontFamily.bold, fontSize: 13 }}>
+                  {data.activePlanName} • Active until {activeUntil}
+                </Text>
+                <Text style={{ color: colors.textSecondary, fontSize: 12, marginTop: 2 }}>
+                  {data.limits.mockInterviewsLeft} of {data.limits.mockInterviewsLimit} mock interviews left
+                  {data.limits.hrContactsLimit > 0
+                    ? ` • ${data.limits.hrContactsLeft} of ${data.limits.hrContactsLimit} HR contacts left`
+                    : ''}
+                </Text>
               </View>
-            ) : null}
-          </View>
+            </View>
+          ) : null}
 
           {loading ? (
             <View style={{ paddingVertical: spacing.xl, alignItems: 'center' }}>
@@ -232,7 +194,7 @@ export default function CareerPackagesScreen() {
           ) : (
             plans.map((plan) => {
               const isCurrent = activePlanId === plan.planId;
-              const isBusy = busyProductId === plan.productId;
+              const description = PLAN_DESCRIPTIONS[plan.planId];
               return (
                 <View
                   key={plan.planId}
@@ -274,6 +236,12 @@ export default function CareerPackagesScreen() {
                     </View>
                   </View>
 
+                  {description ? (
+                    <Text style={{ color: colors.textSecondary, fontSize: 13, lineHeight: 19 }}>
+                      {description}
+                    </Text>
+                  ) : null}
+
                   {isCurrent && activeUntil ? (
                     <Text style={{ color: colors.successText, fontFamily: fontFamily.semibold, fontSize: 12 }}>
                       Active until {activeUntil}
@@ -291,7 +259,6 @@ export default function CareerPackagesScreen() {
 
                   <Pressable
                     onPress={() => handleBuy(plan)}
-                    disabled={Boolean(busyProductId)}
                     style={[
                       styles.ctaBtn,
                       {
@@ -301,39 +268,14 @@ export default function CareerPackagesScreen() {
                       },
                     ]}
                   >
-                    {isBusy ? (
-                      <ActivityIndicator color="#1F3266" />
-                    ) : (
-                      <Text style={{ color: '#1F3266', fontFamily: fontFamily.bold, fontSize: 14 }}>
-                        {isCurrent ? 'Extend 30 Days' : `Buy ${plan.planName}`}
-                      </Text>
-                    )}
+                    <Text style={{ color: '#1F3266', fontFamily: fontFamily.bold, fontSize: 14 }}>
+                      {isCurrent ? 'Extend 30 Days' : `Buy ${plan.planName}`}
+                    </Text>
                   </Pressable>
                 </View>
               );
             })
           )}
-
-          <Pressable
-            onPress={handleRestore}
-            disabled={restoring}
-            style={[
-              styles.restoreBtn,
-              {
-                borderColor: colors.border,
-                borderRadius: radius.md,
-                backgroundColor: colors.surface,
-              },
-            ]}
-          >
-            {restoring ? (
-              <ActivityIndicator color={colors.primary} />
-            ) : (
-              <Text style={{ color: colors.textPrimary, fontFamily: fontFamily.semibold, fontSize: 14 }}>
-                Restore Purchases
-              </Text>
-            )}
-          </Pressable>
 
           <View style={styles.legalRow}>
             <Pressable onPress={() => Linking.openURL('https://www.gojobsync.com/terms-and-conditions')}>
@@ -349,6 +291,16 @@ export default function CareerPackagesScreen() {
             </Pressable>
           </View>
         </ScrollView>
+        <CheckoutModal
+          visible={Boolean(checkoutPkg)}
+          pkg={checkoutPkg}
+          onClose={() => setCheckoutPkg(null)}
+          onSuccess={async () => {
+            setCheckoutPkg(null);
+            await Promise.all([refreshEntitlements(), refreshProfile()]);
+            await load(true);
+          }}
+        />
       </AuthGate>
     </ScreenBackground>
   );

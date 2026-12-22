@@ -155,6 +155,7 @@ function ProfileForm() {
   const [saving, setSaving] = useState(false);
   const [photoBusy, setPhotoBusy] = useState(false);
   const [resumeBusy, setResumeBusy] = useState(false);
+  const [deletingResume, setDeletingResume] = useState(false);
   const [uploadPct, setUploadPct] = useState(0);
   const [extraction, setExtraction] = useState<ResumeExtraction | null>(null);
   const [reviewOpen, setReviewOpen] = useState(false);
@@ -459,7 +460,7 @@ function ProfileForm() {
       message: 'This will delete your uploaded resume.',
       primaryText: 'Remove',
       onPrimary: async () => {
-        setResumeBusy(true);
+        setDeletingResume(true);
         try {
           await api('/api/mobile/me/resume', { method: 'DELETE' });
           await refreshProfile();
@@ -467,7 +468,7 @@ function ProfileForm() {
         } catch (e: any) {
           showRequestErrorAlert(e, { title: 'Could not remove resume' });
         } finally {
-          setResumeBusy(false);
+          setDeletingResume(false);
         }
       },
       secondaryText: 'Cancel',
@@ -922,7 +923,14 @@ function ProfileForm() {
           complete={completion.hasResume}
           defaultOpen
         >
-          {resumeBusy ? (
+          {deletingResume ? (
+            <View style={{ paddingVertical: spacing.md, flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+              <ActivityIndicator size="small" color={colors.primary} />
+              <Text style={[typography.caption, { color: colors.textPrimary }]}>
+                Deleting resume...
+              </Text>
+            </View>
+          ) : resumeBusy ? (
             <View style={{ paddingVertical: spacing.md, gap: spacing.xs }}>
               <Text style={[typography.caption, { color: colors.textPrimary }]}>
                 Uploading & analyzing PDF resume...

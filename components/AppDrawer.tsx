@@ -300,67 +300,25 @@ function DrawerContent({
             rightText={candidate ? (completion >= 100 ? 'Complete' : 'Incomplete') : undefined}
             onPress={() => go('/profile')}
           />
-          <DrawerRow
-            icon="chatbubbles-outline"
-            label="Chat for Help"
-            active={pathname === '/help-center'}
-            onPress={() => go('/help-center')}
-          />
-
-          <SectionLabel label="CAREER TOOLS" />
-          {CAREER_TOOLS.map((tool) => {
-            const hasDep = tool.requiresToolKey
-              ? Boolean(candidate?.entitlements?.[tool.requiresToolKey])
-              : true;
-            const unlocked = hasDep && Boolean(candidate?.entitlements?.[tool.key]);
-            return (
-              <DrawerRow
-                key={tool.key}
-                icon={tool.icon}
-                label={tool.label}
-                accent={unlocked}
-                locked={!unlocked}
-                badgeText={unlocked ? 'Purchased' : 'Locked'}
-                rightIcon={unlocked ? 'open-outline' : 'lock-closed-outline'}
-                onPress={() => handleCareerToolPress(tool)}
-              />
-            );
-          })}
 
           <SectionLabel label="CAREER PACKAGES" />
-          <DrawerRow
-            icon="sparkles-outline"
-            label="GoJobSync Plans"
-            subtitle={
-              entitlementsData?.isActive && entitlementsData?.expiresAt
-                ? `${entitlementsData.activePlanName} • Active until ${new Date(entitlementsData.expiresAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })} (${entitlementsData.limits.mockInterviewsLeft} of ${entitlementsData.limits.mockInterviewsLimit} mock interviews left)`
-                : 'Career Pro, Student & Ultimate'
-            }
-            accent={Boolean(entitlementsData?.isActive)}
-            onPress={() => go('/packages')}
-          />
           {MENU_CAREER_PACKAGES.map((pkgItem) => {
-            const resolved = resolvePackageInfo(pkgItem, livePackages, candidate);
+            const isActivePlan = Boolean(
+              entitlementsData?.isActive && entitlementsData?.activePlanId === pkgItem.key
+            );
             return (
               <DrawerRow
                 key={pkgItem.key}
                 icon={pkgItem.icon}
                 label={pkgItem.drawerLabel}
-                accent={resolved.purchased}
-                locked={!resolved.purchased}
-                badgeText={resolved.purchased ? 'Purchased' : 'Locked'}
-                rightIcon={resolved.purchased ? 'checkmark-circle-outline' : 'lock-closed-outline'}
+                accent={isActivePlan}
+                locked={!isActivePlan}
+                badgeText={isActivePlan ? 'Active' : 'Locked'}
+                rightIcon={isActivePlan ? 'checkmark-circle-outline' : 'lock-closed-outline'}
                 onPress={() => {
-                  if (!candidate) {
-                    return go('/login');
-                  }
-                  if (!resolved.purchased) {
-                    return go('/packages');
-                  }
-                  setLockedTitle(null);
-                  setLockedReason(null);
-                  setRequiresBuilderCta(false);
-                  setSelectedPkg(resolved);
+                  if (!candidate) return go('/login');
+                  onClose();
+                  setTimeout(() => router.push({ pathname: '/packages', params: { planId: pkgItem.key } }), 70);
                 }}
               />
             );

@@ -1,5 +1,4 @@
 import { Ionicons } from '@expo/vector-icons';
-import * as ScreenCapture from 'expo-screen-capture';
 import { useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import {
@@ -18,9 +17,9 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AuthGate, Button, Field, SectionHeader } from '../components/ui';
 import { api, loadToken, saveToken } from '../lib/api';
+import { checkForAppUpdate, getInstalledAppVersion } from '../lib/appUpdate';
 import { useAuth } from '../lib/auth';
 import { showAlert, showRequestErrorAlert, showToast } from '../lib/feedback';
-import { PASSWORD_RULE_HINT, validatePassword } from '../lib/passwordRules';
 import {
   BiometricStatus,
   disableBiometricLogin,
@@ -95,7 +94,6 @@ function SettingsBody() {
   const { colors, brand, radius, spacing, typography, shadows, fontFamily, preference, setPreference } =
     useTheme();
 
-  const [loading, setLoading] = useState(true);
   const [settings, setSettings] = useState<UserSettings>(DEFAULT_SETTINGS);
   const [lastLoginAt, setLastLoginAt] = useState<string | null>(null);
   const [lastLogoutAllAt, setLastLogoutAllAt] = useState<string | null>(null);
@@ -109,7 +107,7 @@ function SettingsBody() {
   const [bioEnabled, setBioEnabled] = useState(false);
 
   // 2FA
-  const [twoFactorEnabled, setTwoFactorEnabled] = useState(false);
+  const [twoFactorEnabled, setTwoFactorEnabled] = useState(Boolean((candidate as any)?.twoFactorEnabled));
   const [twoFactorModal, setTwoFactorModal] = useState<'enable' | 'disable' | null>(null);
   const [twoFactorOtp, setTwoFactorOtp] = useState('');
   const [twoFactorPw, setTwoFactorPw] = useState('');
@@ -128,54 +126,40 @@ function SettingsBody() {
   // Language & Sessions
   const [langModal, setLangModal] = useState(false);
   const [sessionsModal, setSessionsModal] = useState(false);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [hasUpdateAvailable, setHasUpdateAvailable] = useState(false);
+  const [latestUpdateVersion, setLatestUpdateVersion] = useState<string | null>(null);
 
-  // Change Password
-  const [pwModal, setPwModal] = useState(false);
+  const { currentVersion: currentAppVersion } = getInstalledAppVersion();
 
-  useEffect(() => {
-    if (!pwModal) return;
-    ScreenCapture.preventScreenCaptureAsync('change-password').catch(() => {});
-    return () => {
-      ScreenCapture.allowScreenCaptureAsync('change-password').catch(() => {});
-    };
-  }, [pwModal]);
-  const [curPw, setCurPw] = useState('');
-  const [nextPw, setNextPw] = useState('');
-  const [confirmPw, setConfirmPw] = useState('');
-  const [pwBusy, setPwBusy] = useState(false);
-
-  const submitPasswordChange = async () => {
-    if (!curPw || !nextPw || !confirmPw) {
-      return showAlert({ type: 'warning', title: 'Missing fields', message: 'Fill in all password fields.' });
-    }
-    const err = validatePassword(nextPw);
-    if (err) {
-      return showAlert({ type: 'warning', title: 'Weak password', message: err });
-    }
-    if (nextPw !== confirmPw) {
-      return showAlert({ type: 'warning', title: 'Mismatch', message: 'New password and confirm password do not match.' });
-    }
-    setPwBusy(true);
+  const checkAppUpdate = async () => {
+    if (checkingUpdate) return;
+    setCheckingUpdate(true);
     try {
-      await api('/api/mobile/me/password', {
-        method: 'POST',
-        body: { currentPassword: curPw, newPassword: nextPw },
-      });
-      setPwModal(false);
-      setCurPw('');
-      setNextPw('');
-      setConfirmPw('');
-      showAlert({
-        type: 'success',
-        title: 'Password updated',
-        message: 'Your password was changed and other sessions were signed out. Please sign in again.',
-        primaryText: 'OK',
-        onPrimary: logout,
-      });
+      const info = await checkForAppUpdate(true);
+      setHasUpdateAvailable(info.hasUpdate);
+      setLatestUpdateVersion(info.hasUpdate ? info.latestVersion : null);
+
+      if (info.hasUpdate) {
+        showAlert({
+          type: 'info',
+          title: `Update available (v${info.latestVersion})`,
+          message: info.releaseNotes,
+          primaryText: 'Download APK',
+          onPrimary: () => Linking.openURL(info.apkUrl),
+          secondaryText: 'Later',
+        });
+      } else {
+        showToast({
+          type: 'success',
+          title: 'You are up to date',
+          message: `GoJobSync v${currentAppVersion} is the latest version.`,
+        });
+      }
     } catch (e: any) {
-      showRequestErrorAlert(e, { title: 'Could not change password' });
+      showRequestErrorAlert(e, { title: 'Could not check for updates' });
     } finally {
-      setPwBusy(false);
+      setCheckingUpdate(false);
     }
   };
 
@@ -189,18 +173,22 @@ function SettingsBody() {
       }>('/api/mobile/me/settings').catch(() => null),
       getBiometricStatus(),
       isBiometricLoginEnabled(),
+      checkForAppUpdate().catch(() => null),
     ])
-      .then(([res, bio, bioFlag]) => {
+      .then(([res, bio, bioFlag, upd]) => {
         if (res) {
           setTwoFactorEnabled(Boolean(res.twoFactorEnabled));
           setSettings({ ...DEFAULT_SETTINGS, ...res.settings });
           setLastLoginAt(res.lastLoginAt);
           setLastLogoutAllAt(res.lastLogoutAllAt);
         }
+        if (upd) {
+          setHasUpdateAvailable(upd.hasUpdate);
+          setLatestUpdateVersion(upd.hasUpdate ? upd.latestVersion : null);
+        }
         setBioStatus(bio);
         setBioEnabled(bioFlag && bio.available && bio.enrolled);
-      })
-      .finally(() => setLoading(false));
+      });
   }, [candidate?.id]);
 
   useEffect(() => {
@@ -458,14 +446,6 @@ function SettingsBody() {
     });
   };
 
-  if (loading) {
-    return (
-      <View style={[styles.center, { backgroundColor: colors.background }]}>
-        <ActivityIndicator size="large" color={colors.primary} />
-      </View>
-    );
-  }
-
   return (
     <ScrollView
       style={{ flex: 1, backgroundColor: colors.background }}
@@ -547,19 +527,14 @@ function SettingsBody() {
           <ToggleRow
             icon="shield-checkmark-outline"
             label={t('settings.twoFactor')}
-            subtitle={`Email OTP • ${twoFactorEnabled ? 'Enabled' : 'Disabled'}`}
+            subtitle={
+              twoFactorBusy
+                ? 'Sending verification code...'
+                : `Email OTP • ${twoFactorEnabled ? 'Enabled' : 'Disabled'}`
+            }
             value={twoFactorEnabled}
+            busy={twoFactorBusy}
             onChange={toggle2FA}
-          />
-          <NavRow
-            icon="key-outline"
-            label="Change Password"
-            onPress={() => {
-              setCurPw('');
-              setNextPw('');
-              setConfirmPw('');
-              setPwModal(true);
-            }}
           />
           <NavRow
             icon="phone-portrait-outline"
@@ -602,6 +577,19 @@ function SettingsBody() {
             icon="document-text-outline"
             label="Terms & Conditions"
             onPress={() => Linking.openURL('https://www.gojobsync.com/terms-and-conditions')}
+          />
+          <NavRow
+            icon="cloud-download-outline"
+            label="Check for Updates"
+            subtitle={
+              checkingUpdate
+                ? 'Checking...'
+                : hasUpdateAvailable && latestUpdateVersion
+                  ? `Update available (v${latestUpdateVersion})`
+                  : `Current version v${currentAppVersion}`
+            }
+            accentColor={hasUpdateAvailable ? '#E5484D' : undefined}
+            onPress={checkAppUpdate}
           />
           <NavRow
             icon="headset-outline"
@@ -820,30 +808,6 @@ function SettingsBody() {
           </View>
         </View>
       </Modal>
-      {/* Change Password Modal */}
-      <Modal visible={pwModal} transparent animationType="fade" onRequestClose={() => setPwModal(false)}>
-        <View style={styles.dialogBackdrop}>
-          <View style={[styles.dialogCard, { backgroundColor: colors.surface, borderRadius: radius.lg, padding: spacing.xl }]}>
-            <Text style={[typography.title, { color: colors.textPrimary, marginBottom: spacing.xs }]}>
-              Change Password
-            </Text>
-            <Text style={[typography.caption, { color: colors.textSecondary, marginBottom: spacing.md }]}>
-              {PASSWORD_RULE_HINT}
-            </Text>
-            <PasswordInput label="Current Password" value={curPw} onChangeText={setCurPw} />
-            <PasswordInput label="New Password" value={nextPw} onChangeText={setNextPw} />
-            <PasswordInput label="Confirm New Password" value={confirmPw} onChangeText={setConfirmPw} />
-            <View style={{ flexDirection: 'row', gap: spacing.sm, marginTop: spacing.sm }}>
-              <View style={{ flex: 1 }}>
-                <Button title={t('common.cancel')} variant="outline" onPress={() => setPwModal(false)} />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Button title="Update" onPress={submitPasswordChange} loading={pwBusy} />
-              </View>
-            </View>
-          </View>
-        </View>
-      </Modal>
     </ScrollView>
   );
 }
@@ -853,6 +817,7 @@ function NavRow({
   label,
   subtitle,
   rightText,
+  accentColor,
   onPress,
   last = false,
 }: {
@@ -860,6 +825,7 @@ function NavRow({
   label: string;
   subtitle?: string;
   rightText?: string;
+  accentColor?: string;
   onPress: () => void;
   last?: boolean;
 }) {
@@ -878,16 +844,16 @@ function NavRow({
         },
       ]}
     >
-      <Ionicons name={icon} size={20} color={colors.link} />
+      <Ionicons name={icon} size={20} color={accentColor || colors.link} />
       <View style={{ flex: 1, marginLeft: spacing.md }}>
         <Text
-          style={[typography.body, { color: colors.textPrimary, fontFamily: fontFamily.medium }]}
+          style={[typography.body, { color: accentColor || colors.textPrimary, fontFamily: fontFamily.medium }]}
           numberOfLines={1}
         >
           {label}
         </Text>
         {subtitle ? (
-          <Text style={[typography.caption, { color: colors.link }]} numberOfLines={1}>
+          <Text style={[typography.caption, { color: accentColor || colors.link }]} numberOfLines={1}>
             {subtitle}
           </Text>
         ) : null}
@@ -910,6 +876,7 @@ function ToggleRow({
   label,
   subtitle,
   value,
+  busy = false,
   onChange,
   last = false,
 }: {
@@ -917,6 +884,7 @@ function ToggleRow({
   label: string;
   subtitle?: string;
   value: boolean;
+  busy?: boolean;
   onChange: (v: boolean) => void;
   last?: boolean;
 }) {
@@ -948,12 +916,16 @@ function ToggleRow({
           </Text>
         ) : null}
       </View>
-      <Switch
-        value={value}
-        onValueChange={onChange}
-        trackColor={{ false: colors.border, true: colors.primary }}
-        thumbColor="#FFFFFF"
-      />
+      {busy ? (
+        <ActivityIndicator size="small" color={colors.primary} style={{ marginRight: 8 }} />
+      ) : (
+        <Switch
+          value={value}
+          onValueChange={onChange}
+          trackColor={{ false: colors.border, true: colors.primary }}
+          thumbColor="#FFFFFF"
+        />
+      )}
     </View>
   );
 }

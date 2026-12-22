@@ -1,9 +1,15 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import React from 'react';
-import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { Linking, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useDrawer } from '../../components/AppDrawer';
+import {
+  AppUpdateInfo,
+  checkForAppUpdate,
+  dismissUpdatePopup,
+  isUpdatePopupDismissed,
+} from '../../lib/appUpdate';
 import { useSeasonalTheme } from '../../lib/seasonalTheme';
 import { ApplicationTracker } from './ApplicationTracker';
 import { CareerTipCard } from './CareerTipCard';
@@ -20,6 +26,29 @@ import { useTheme } from '../../lib/theme';
 function HomeSkeleton() {
   const { colors, isDark } = useTheme();
   const { theme: seasonal, dismissed: seasonDismissed, dismiss: dismissSeason } = useSeasonalTheme();
+  const [updateInfo, setUpdateInfo] = useState<AppUpdateInfo | null>(null);
+  const [updateModalVisible, setUpdateModalVisible] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    checkForAppUpdate()
+      .then((info) => {
+        if (!active) return;
+        if (info.hasUpdate && !isUpdatePopupDismissed(info)) {
+          setUpdateInfo(info);
+          setUpdateModalVisible(true);
+        }
+      })
+      .catch(() => { });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const closeUpdateModal = () => {
+    dismissUpdatePopup(updateInfo);
+    setUpdateModalVisible(false);
+  };
   return (
     <View style={styles.skeletonWrap}>
       <View style={[styles.skelCard, { backgroundColor: colors.skeleton }]} />
@@ -35,6 +64,29 @@ export function HomeScreen() {
   const insets = useSafeAreaInsets();
   const { colors, isDark } = useTheme();
   const { theme: seasonal, dismissed: seasonDismissed, dismiss: dismissSeason } = useSeasonalTheme();
+  const [updateInfo, setUpdateInfo] = useState<AppUpdateInfo | null>(null);
+  const [updateModalVisible, setUpdateModalVisible] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    checkForAppUpdate()
+      .then((info) => {
+        if (!active) return;
+        if (info.hasUpdate && !isUpdatePopupDismissed(info)) {
+          setUpdateInfo(info);
+          setUpdateModalVisible(true);
+        }
+      })
+      .catch(() => { });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const closeUpdateModal = () => {
+    dismissUpdatePopup(updateInfo);
+    setUpdateModalVisible(false);
+  };
   const {
     candidate,
     unreadMessages,
@@ -162,6 +214,50 @@ export function HomeScreen() {
           </>
         )}
       </ScrollView>
+
+      <Modal
+        visible={updateModalVisible && Boolean(updateInfo?.hasUpdate)}
+        transparent
+        animationType="fade"
+        statusBarTranslucent
+        onRequestClose={closeUpdateModal}
+      >
+        <View style={styles.updateBackdrop}>
+          <View style={[styles.updateCard, { backgroundColor: colors.surface }]}>
+            <View style={styles.updateTopStrip} />
+            <Pressable
+              onPress={closeUpdateModal}
+              hitSlop={10}
+              accessibilityLabel="Close update popup"
+              style={styles.updateCloseBtn}
+            >
+              <Ionicons name="close" size={20} color="#5B6475" />
+            </Pressable>
+            <View style={styles.updateBody}>
+              <View style={styles.updateIconCircle}>
+                <Ionicons name="cloud-download-outline" size={30} color="#1F3266" />
+              </View>
+              <Text style={styles.updateTitle}>
+                Update Available (v{updateInfo?.latestVersion})
+              </Text>
+              <Text style={styles.updateMessage}>
+                {updateInfo?.releaseNotes}
+              </Text>
+              <Pressable
+                onPress={() => {
+                  if (updateInfo?.apkUrl) {
+                    Linking.openURL(updateInfo.apkUrl).catch(() => { });
+                  }
+                  closeUpdateModal();
+                }}
+                style={styles.updatePrimaryBtn}
+              >
+                <Text style={styles.updatePrimaryBtnText}>Download APK</Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -198,5 +294,81 @@ const styles = StyleSheet.create({
     fontFamily: 'Inter_600SemiBold',
     fontSize: 12,
     lineHeight: 17,
+  },
+  updateBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 28, 60, 0.45)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 24,
+  },
+  updateCard: {
+    width: '100%',
+    maxWidth: 360,
+    borderRadius: 24,
+    overflow: 'hidden',
+    shadowColor: '#000',
+    shadowOpacity: 0.18,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 8,
+  },
+  updateTopStrip: {
+    height: 6,
+    backgroundColor: '#98E8DE',
+  },
+  updateCloseBtn: {
+    position: 'absolute',
+    top: 14,
+    right: 14,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: '#F1F5F9',
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 2,
+  },
+  updateBody: {
+    padding: 24,
+    paddingTop: 22,
+    alignItems: 'center',
+  },
+  updateIconCircle: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    backgroundColor: '#98E8DE',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 14,
+  },
+  updateTitle: {
+    fontFamily: 'Inter_700Bold',
+    fontSize: 19,
+    color: '#1F3266',
+    textAlign: 'center',
+    marginBottom: 8,
+  },
+  updateMessage: {
+    fontFamily: 'Inter_400Regular',
+    fontSize: 14,
+    lineHeight: 20,
+    color: '#5B6475',
+    textAlign: 'center',
+    marginBottom: 20,
+  },
+  updatePrimaryBtn: {
+    width: '100%',
+    height: 48,
+    borderRadius: 14,
+    backgroundColor: '#98E8DE',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  updatePrimaryBtnText: {
+    fontFamily: 'Inter_700Bold',
+    fontSize: 15,
+    color: '#1F3266',
   },
 });

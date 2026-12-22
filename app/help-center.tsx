@@ -197,9 +197,6 @@ export default function HelpCenterScreen() {
           <Text style={[typography.caption, { color: colors.textSecondary }]}>
             Contact our team at {SUPPORT_EMAIL} or browse frequently asked questions.
           </Text>
-          <View style={{ marginTop: spacing.xs }}>
-            <Button title="Chat for help" icon="chatbubble-ellipses-outline" onPress={() => router.push('/messages')} />
-          </View>
           <View style={{ flexDirection: 'row', gap: spacing.sm, marginTop: spacing.xs }}>
             <View style={{ flex: 1 }}>
               <Button title="Browse FAQs" variant="outline" onPress={() => router.push('/faqs')} />

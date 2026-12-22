@@ -219,6 +219,8 @@ export async function api<T = any>(
   if (currentToken) headers.Authorization = `Bearer ${currentToken}`;
 
   const startedAt = Date.now();
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 15000);
   let res: Response;
   try {
     res = await fetch(url, {
@@ -226,13 +228,24 @@ export async function api<T = any>(
       headers,
       credentials: 'omit',
       cache: 'no-store',
+      signal: controller.signal,
       body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
     });
-  } catch (err) {
+  } catch (err: any) {
     if (typeof __DEV__ !== 'undefined' && __DEV__) {
       console.log(`[API Network Error] ${method} ${url} (${Date.now() - startedAt}ms)`, err);
     }
-    throw new ApiError('Please check your internet connection and try again.', 0, path, method);
+    const isTimeout = err?.name === 'AbortError';
+    throw new ApiError(
+      isTimeout
+        ? 'Request timed out. Please check your connection and try again.'
+        : 'Please check your internet connection and try again.',
+      0,
+      path,
+      method
+    );
+  } finally {
+    clearTimeout(timeoutId);
   }
   const text = await res.text();
   if (typeof __DEV__ !== 'undefined' && __DEV__) {

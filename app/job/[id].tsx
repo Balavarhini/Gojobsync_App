@@ -109,25 +109,6 @@ export default function JobDetail() {
     });
   };
 
-  const openBlockPrompt = () => {
-    if (!candidate) return router.push('/login');
-    showAlert({
-      type: 'warning',
-      title: `Block ${company}?`,
-      message: 'We will record your preference so you do not see listings from this company.',
-      primaryText: 'Block company',
-      onPrimary: () => {
-        api('/api/mobile/companies/block', {
-          method: 'POST',
-          body: { companyName: company },
-        })
-          .then(() => showToast({ type: 'success', title: 'Company blocked', message: `${company} has been blocked.` }))
-          .catch((e) => showRequestErrorAlert(e, { title: 'Could not block company' }));
-      },
-      secondaryText: 'Cancel',
-    });
-  };
-
   const doApply = async () => {
     if (!guard()) return;
     setBusy(true);
@@ -278,9 +259,6 @@ export default function JobDetail() {
           <View style={{ flexDirection: 'row', gap: spacing.sm }}>
             <View style={{ flex: 1 }}>
               <Button title="Report job" variant="outline" icon="flag-outline" compact onPress={openReportPrompt} />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Button title="Block company" variant="outline" icon="ban-outline" compact onPress={openBlockPrompt} />
             </View>
           </View>
         </View>

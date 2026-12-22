@@ -1,0 +1,612 @@
+%PDF-1.3
+%ºß¬à
+3 0 obj
+<</Type /Page
+/Parent 1 0 R
+/Resources 2 0 R
+/MediaBox [0 0 595.2799999999999727 841.8899999999999864]
+/Contents 4 0 R
+>>
+endobj
+4 0 obj
+<<
+/Length 6930
+>>
+stream
+0.200025 w
+0 G
+BT
+/F2 20 Tf
+23. TL
+0.122 0.196 0.4 rg
+48. 789.8899999999999864 Td
+(GoJobSync - Daily Work Report) Tj
+ET
+BT
+/F1 10.5 Tf
+12.0749999999999993 TL
+0.357 0.392 0.459 rg
+48. 771.8899999999999864 Td
+(Date: 19 December 2026) Tj
+ET
+0.17 0.7 0.72 RG
+2. w
+48. 759.8899999999999864 m
+547.2799999999999727 759.8899999999999864 l
+S
+BT
+/F2 13 Tf
+14.9499999999999993 TL
+0.122 0.196 0.4 rg
+48. 733.8899999999999864 Td
+(1. Summary) Tj
+ET
+0.6 0.91 0.87 RG
+1.5 w
+48. 727.8899999999999864 m
+168. 727.8899999999999864 l
+S
+BT
+/F1 10.5 Tf
+12.0749999999999993 TL
+0.176 0.216 0.282 rg
+50. 711.8899999999999864 Td
+(•) Tj
+ET
+BT
+/F1 10.5 Tf
+12.0749999999999993 TL
+0.176 0.216 0.282 rg
+64. 711.8899999999999864 Td
+(Configured private Supabase Storage buckets \(resumes and avatars\) and synced missing database) Tj
+T* (columns so resume and photo uploads save properly.) Tj
+ET
+BT
+/F1 10.5 Tf
+12.0749999999999993 TL
+0.176 0.216 0.282 rg
+50. 678.8899999999999864 Td
+(•) Tj
+ET
+BT
+/F1 10.5 Tf
+12.0749999999999993 TL
+0.176 0.216 0.282 rg
+64. 678.8899999999999864 Td
+(Cleaned up the mobile app menu and screens by removing Change Password, Chat for Help, Block) Tj
+T* (Company, Career Tools, and menu package pricing.) Tj
+ET
+BT
+/F1 10.5 Tf
+12.0749999999999993 TL
+0.176 0.216 0.282 rg
+50. 645.8899999999999864 Td
+(•) Tj
+ET
+BT
+/F1 10.5 Tf
+12.0749999999999993 TL
+0.176 0.216 0.282 rg
+64. 645.8899999999999864 Td
+(Updated Career Packages so only the 3 main plans appear, selecting one shows only that plan, and) Tj
+T* (tapping Buy opens Razorpay checkout directly.) Tj
+ET
+BT
+/F1 10.5 Tf
+12.0749999999999993 TL
+0.176 0.216 0.282 rg
+50. 612.8899999999999864 Td
+(•) Tj
+ET
+BT
+/F1 10.5 Tf
+12.0749999999999993 TL
+0.176 0.216 0.282 rg
+64. 612.8899999999999864 Td
+(Added a Check for Updates option in Settings backed by a new backend version endpoint.) Tj
+ET
+BT
+/F2 13 Tf
+14.9499999999999993 TL
+0.122 0.196 0.4 rg
+48. 585.8899999999999864 Td
+(2. Backend & Supabase Storage) Tj
+ET
+0.6 0.91 0.87 RG
+1.5 w
+48. 579.8899999999999864 m
+168. 579.8899999999999864 l
+S
+BT
+/F1 10.5 Tf
+12.0749999999999993 TL
+0.176 0.216 0.282 rg
+50. 563.8899999999999864 Td
+(•) Tj
+ET
+BT
+/F1 10.5 Tf
+12.0749999999999993 TL
+0.176 0.216 0.282 rg
+64. 563.8899999999999864 Td
+(Created private buckets "resumes" and "avatars" in Supabase Storage \(public: false\).) Tj
+ET
+BT
+/F1 10.5 Tf
+12.0749999999999993 TL
+0.176 0.216 0.282 rg
+50. 544.8899999999999864 Td
+(•) Tj
+ET
+BT
+/F1 10.5 Tf
+12.0749999999999993 TL
+0.176 0.216 0.282 rg
+64. 544.8899999999999864 Td
+(Added SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, STORAGE_BUCKET_RESUMES, and) Tj
+T* (STORAGE_BUCKET_AVATARS to the backend .env and Vercel \(Production and Preview\).) Tj
+ET
+BT
+/F1 10.5 Tf
+12.0749999999999993 TL
+0.176 0.216 0.282 rg
+50. 511.8899999999999864 Td
+(•) Tj
+ET
+BT
+/F1 10.5 Tf
+12.0749999999999993 TL
+0.176 0.216 0.282 rg
+64. 511.8899999999999864 Td
+(Ran prisma/migrations/add_storage_metadata.sql on Supabase to add resumeMimeType and) Tj
+T* (photoUpdatedAt on CandidateAccount.) Tj
+ET
+BT
+/F1 10.5 Tf
+12.0749999999999993 TL
+0.176 0.216 0.282 rg
+50. 478.8899999999999864 Td
+(•) Tj
+ET
+BT
+/F1 10.5 Tf
+12.0749999999999993 TL
+0.176 0.216 0.282 rg
+64. 478.8899999999999864 Td
+(Added GET /api/mobile/app-version \(app/api/mobile/app-version/route.ts\) to return latestVersion,) Tj
+T* (latestVersionCode, apkUrl, and releaseNotes.) Tj
+ET
+BT
+/F1 10.5 Tf
+12.0749999999999993 TL
+0.176 0.216 0.282 rg
+50. 445.8899999999999864 Td
+(•) Tj
+ET
+BT
+/F1 10.5 Tf
+12.0749999999999993 TL
+0.176 0.216 0.282 rg
+64. 445.8899999999999864 Td
+(Redeployed gojobsync-backend to https://gojobsync-backend.vercel.app.) Tj
+ET
+BT
+/F2 13 Tf
+14.9499999999999993 TL
+0.122 0.196 0.4 rg
+48. 418.8899999999999864 Td
+(3. Mobile App Changes) Tj
+ET
+0.6 0.91 0.87 RG
+1.5 w
+48. 412.8899999999999864 m
+168. 412.8899999999999864 l
+S
+BT
+/F1 10.5 Tf
+12.0749999999999993 TL
+0.176 0.216 0.282 rg
+50. 396.8899999999999864 Td
+(•) Tj
+ET
+BT
+/F1 10.5 Tf
+12.0749999999999993 TL
+0.176 0.216 0.282 rg
+64. 396.8899999999999864 Td
+(Settings \(app/settings.tsx\): Removed Change Password and added Check for Updates under Help &) Tj
+T* (Support.) Tj
+ET
+BT
+/F1 10.5 Tf
+12.0749999999999993 TL
+0.176 0.216 0.282 rg
+50. 363.8899999999999864 Td
+(•) Tj
+ET
+BT
+/F1 10.5 Tf
+12.0749999999999993 TL
+0.176 0.216 0.282 rg
+64. 363.8899999999999864 Td
+(Help Center & Menu \(app/help-center.tsx, components/AppDrawer.tsx\): Removed Chat for Help,) Tj
+T* (removed the Career Tools section, and removed pricing subtitles from Career Packages.) Tj
+ET
+BT
+/F1 10.5 Tf
+12.0749999999999993 TL
+0.176 0.216 0.282 rg
+50. 330.8899999999999864 Td
+(•) Tj
+ET
+BT
+/F1 10.5 Tf
+12.0749999999999993 TL
+0.176 0.216 0.282 rg
+64. 330.8899999999999864 Td
+(Job Details \(app/job/[id].tsx\): Removed the Block company button and prompt.) Tj
+ET
+BT
+/F1 10.5 Tf
+12.0749999999999993 TL
+0.176 0.216 0.282 rg
+50. 311.8899999999999864 Td
+(•) Tj
+ET
+BT
+/F1 10.5 Tf
+12.0749999999999993 TL
+0.176 0.216 0.282 rg
+64. 311.8899999999999864 Td
+(Career Packages \(lib/careerPackages.ts, app/packages.tsx\): Kept only Career Pro Bundle, Student) Tj
+T* (Package, and Ultimate Package; filtered /packages by selected planId; removed the intro card and) Tj
+T* (Restore Purchases button; added plan descriptions; and connected Buy directly to Razorpay) Tj
+T* (CheckoutModal.) Tj
+ET
+BT
+/F2 13 Tf
+14.9499999999999993 TL
+0.122 0.196 0.4 rg
+48. 242.8899999999999864 Td
+(4. Checks & Verification) Tj
+ET
+0.6 0.91 0.87 RG
+1.5 w
+48. 236.8899999999999864 m
+168. 236.8899999999999864 l
+S
+BT
+/F1 10.5 Tf
+12.0749999999999993 TL
+0.176 0.216 0.282 rg
+50. 220.8899999999999864 Td
+(•) Tj
+ET
+BT
+/F1 10.5 Tf
+12.0749999999999993 TL
+0.176 0.216 0.282 rg
+64. 220.8899999999999864 Td
+(TypeScript check \(npx tsc --noEmit\) passed with 0 errors in both the mobile app and backend.) Tj
+ET
+BT
+/F1 10.5 Tf
+12.0749999999999993 TL
+0.176 0.216 0.282 rg
+50. 201.8899999999999864 Td
+(•) Tj
+ET
+BT
+/F1 10.5 Tf
+12.0749999999999993 TL
+0.176 0.216 0.282 rg
+64. 201.8899999999999864 Td
+(Verified GET https://gojobsync-backend.vercel.app/api/mobile/app-version returned HTTP 200.) Tj
+ET
+BT
+/F1 10.5 Tf
+12.0749999999999993 TL
+0.176 0.216 0.282 rg
+50. 182.8899999999999864 Td
+(•) Tj
+ET
+BT
+/F1 10.5 Tf
+12.0749999999999993 TL
+0.176 0.216 0.282 rg
+64. 182.8899999999999864 Td
+(Verified POST https://gojobsync-backend.vercel.app/api/mobile/me/resume \(unauthenticated\) returned) Tj
+T* (HTTP 401 Unauthorized instead of 503.) Tj
+ET
+BT
+/F2 13 Tf
+14.9499999999999993 TL
+0.122 0.196 0.4 rg
+48. 141.8899999999999864 Td
+(5. Next Steps) Tj
+ET
+0.6 0.91 0.87 RG
+1.5 w
+48. 135.8899999999999864 m
+168. 135.8899999999999864 l
+S
+BT
+/F1 10.5 Tf
+12.0749999999999993 TL
+0.176 0.216 0.282 rg
+50. 119.8899999999999864 Td
+(•) Tj
+ET
+BT
+/F1 10.5 Tf
+12.0749999999999993 TL
+0.176 0.216 0.282 rg
+64. 119.8899999999999864 Td
+(Edit the existing MOBILE_APP_LATEST_VERSION, MOBILE_APP_LATEST_VERSION_CODE,) Tj
+T* (MOBILE_APP_APK_URL, and MOBILE_APP_RELEASE_NOTES variables in Vercel and redeploy) Tj
+T* (gojobsync-backend.) Tj
+ET
+endstream
+endobj
+5 0 obj
+<</Type /Page
+/Parent 1 0 R
+/Resources 2 0 R
+/MediaBox [0 0 595.2799999999999727 841.8899999999999864]
+/Contents 6 0 R
+>>
+endobj
+6 0 obj
+<<
+/Length 632
+>>
+stream
+1.5 w
+0.6 0.91 0.87 RG
+BT
+/F1 10.5 Tf
+12.0749999999999993 TL
+0.176 0.216 0.282 rg
+50. 789.8899999999999864 Td
+(•) Tj
+ET
+BT
+/F1 10.5 Tf
+12.0749999999999993 TL
+0.176 0.216 0.282 rg
+64. 789.8899999999999864 Td
+(Build the updated Android APK \(npx eas build -p android --profile preview\) after bumping version and) Tj
+T* (versionCode in app.json.) Tj
+ET
+BT
+/F1 10.5 Tf
+12.0749999999999993 TL
+0.176 0.216 0.282 rg
+50. 756.8899999999999864 Td
+(•) Tj
+ET
+BT
+/F1 10.5 Tf
+12.0749999999999993 TL
+0.176 0.216 0.282 rg
+64. 756.8899999999999864 Td
+(Rotate the Supabase service_role key in Supabase Project Settings -> API when convenient.) Tj
+ET
+endstream
+endobj
+1 0 obj
+<</Type /Pages
+/Kids [3 0 R 5 0 R ]
+/Count 2
+>>
+endobj
+7 0 obj
+<<
+/Type /Font
+/BaseFont /Helvetica
+/Subtype /Type1
+/Encoding /WinAnsiEncoding
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+8 0 obj
+<<
+/Type /Font
+/BaseFont /Helvetica-Bold
+/Subtype /Type1
+/Encoding /WinAnsiEncoding
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+9 0 obj
+<<
+/Type /Font
+/BaseFont /Helvetica-Oblique
+/Subtype /Type1
+/Encoding /WinAnsiEncoding
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+10 0 obj
+<<
+/Type /Font
+/BaseFont /Helvetica-BoldOblique
+/Subtype /Type1
+/Encoding /WinAnsiEncoding
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+11 0 obj
+<<
+/Type /Font
+/BaseFont /Courier
+/Subtype /Type1
+/Encoding /WinAnsiEncoding
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+12 0 obj
+<<
+/Type /Font
+/BaseFont /Courier-Bold
+/Subtype /Type1
+/Encoding /WinAnsiEncoding
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+13 0 obj
+<<
+/Type /Font
+/BaseFont /Courier-Oblique
+/Subtype /Type1
+/Encoding /WinAnsiEncoding
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+14 0 obj
+<<
+/Type /Font
+/BaseFont /Courier-BoldOblique
+/Subtype /Type1
+/Encoding /WinAnsiEncoding
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+15 0 obj
+<<
+/Type /Font
+/BaseFont /Times-Roman
+/Subtype /Type1
+/Encoding /WinAnsiEncoding
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+16 0 obj
+<<
+/Type /Font
+/BaseFont /Times-Bold
+/Subtype /Type1
+/Encoding /WinAnsiEncoding
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+17 0 obj
+<<
+/Type /Font
+/BaseFont /Times-Italic
+/Subtype /Type1
+/Encoding /WinAnsiEncoding
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+18 0 obj
+<<
+/Type /Font
+/BaseFont /Times-BoldItalic
+/Subtype /Type1
+/Encoding /WinAnsiEncoding
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+19 0 obj
+<<
+/Type /Font
+/BaseFont /ZapfDingbats
+/Subtype /Type1
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+20 0 obj
+<<
+/Type /Font
+/BaseFont /Symbol
+/Subtype /Type1
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+2 0 obj
+<<
+/ProcSet [/PDF /Text /ImageB /ImageC /ImageI]
+/Font <<
+/F1 7 0 R
+/F2 8 0 R
+/F3 9 0 R
+/F4 10 0 R
+/F5 11 0 R
+/F6 12 0 R
+/F7 13 0 R
+/F8 14 0 R
+/F9 15 0 R
+/F10 16 0 R
+/F11 17 0 R
+/F12 18 0 R
+/F13 19 0 R
+/F14 20 0 R
+>>
+/XObject <<
+>>
+>>
+endobj
+21 0 obj
+<<
+/Producer (jsPDF 4.2.1)
+/CreationDate (D:20261219154941+05'30')
+>>
+endobj
+22 0 obj
+<<
+/Type /Catalog
+/Pages 1 0 R
+/OpenAction [3 0 R /FitH null]
+/PageLayout /OneColumn
+>>
+endobj
+xref
+0 23
+0000000000 65535 f 
+0000007954 00000 n 
+0000009779 00000 n 
+0000000015 00000 n 
+0000000152 00000 n 
+0000007134 00000 n 
+0000007271 00000 n 
+0000008017 00000 n 
+0000008142 00000 n 
+0000008272 00000 n 
+0000008405 00000 n 
+0000008543 00000 n 
+0000008667 00000 n 
+0000008796 00000 n 
+0000008928 00000 n 
+0000009064 00000 n 
+0000009192 00000 n 
+0000009319 00000 n 
+0000009448 00000 n 
+0000009581 00000 n 
+0000009683 00000 n 
+0000010029 00000 n 
+0000010115 00000 n 
+trailer
+<<
+/Size 23
+/Root 22 0 R
+/Info 21 0 R
+/ID [ <CDD4C1EC860D584AA751537DC03B759A> <CDD4C1EC860D584AA751537DC03B759A> ]
+>>
+startxref
+10219
+%%EOF
