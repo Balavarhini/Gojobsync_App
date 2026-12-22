@@ -53,7 +53,15 @@ export function HomeHeader({
             <Ionicons name="menu" size={22} color="#FFFFFF" />
           </Pressable>
           <View style={styles.logoBadge}>
-            <Image source={require('../../assets/logo-mark.png')} style={styles.logoImg} resizeMode="contain" />
+            <Image
+              source={
+                seasonalName === 'christmas'
+                  ? require('../../assets/icon-christmas.png')
+                  : require('../../assets/logo-mark.png')
+              }
+              style={styles.logoImg}
+              resizeMode={seasonalName === 'christmas' ? 'cover' : 'contain'}
+            />
           </View>
         </>
       }
