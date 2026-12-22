@@ -23,7 +23,7 @@ import {
 import { useTheme } from '../lib/theme';
 import { showAlert } from '../lib/feedback';
 import { MonthYearPicker, SearchableSelect } from './ProfilePickers';
-import { Button, Field } from './ui';
+import { Button, Field, FormLock } from './ui';
 
 export type ReviewedResumePayload = {
   applyPersonal: boolean;
@@ -616,7 +616,7 @@ export function ExperienceModal({
   visible: boolean;
   initial: CandidateExperience | null;
   onClose: () => void;
-  onSave: (exp: CandidateExperience) => void;
+  onSave: (exp: CandidateExperience) => Promise<boolean | void> | boolean | void;
 }) {
   const insets = useSafeAreaInsets();
   const { colors, spacing, typography, radius, fontFamily } = useTheme();
@@ -629,6 +629,7 @@ export function ExperienceModal({
   const [currentlyWorking, setCurrentlyWorking] = useState(false);
   const [salary, setSalary] = useState('');
   const [jobDescription, setJobDescription] = useState('');
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     setCompanyName(initial?.companyName || '');
@@ -642,7 +643,8 @@ export function ExperienceModal({
     setJobDescription(initial?.jobDescription || '');
   }, [initial, visible]);
 
-  const submit = () => {
+  const submit = async () => {
+    if (saving) return;
     if (!companyName.trim() || !jobTitle.trim() || !startDate.trim()) {
       return showAlert({
         type: 'warning',
@@ -657,23 +659,28 @@ export function ExperienceModal({
         message: 'Select an end date or check "I currently work here".',
       });
     }
-    onSave({
-      id: initial?.id,
-      companyName: companyName.trim(),
-      jobTitle: jobTitle.trim(),
-      employmentType,
-      department: department || null,
-      startDate,
-      endDate: currentlyWorking ? null : endDate,
-      currentlyWorking,
-      salary: salary.trim() || null,
-      jobDescription: jobDescription.trim() || null,
-    });
-    onClose();
+    setSaving(true);
+    try {
+      const ok = await onSave({
+        id: initial?.id,
+        companyName: companyName.trim(),
+        jobTitle: jobTitle.trim(),
+        employmentType,
+        department: department || null,
+        startDate,
+        endDate: currentlyWorking ? null : endDate,
+        currentlyWorking,
+        salary: salary.trim() || null,
+        jobDescription: jobDescription.trim() || null,
+      });
+      if (ok !== false) onClose();
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
-    <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
+    <Modal visible={visible} animationType="slide" onRequestClose={() => { if (!saving) onClose(); }}>
       <View
         style={{
           flex: 1,
@@ -686,12 +693,13 @@ export function ExperienceModal({
           <Text style={[typography.title, { color: colors.textPrimary, flex: 1 }]}>
             {initial ? 'Edit experience' : 'Add work experience'}
           </Text>
-          <Pressable onPress={onClose} hitSlop={8} style={styles.closeBtn}>
+          <Pressable onPress={() => { if (!saving) onClose(); }} disabled={saving} hitSlop={8} style={styles.closeBtn}>
             <Ionicons name="close" size={24} color={colors.textPrimary} />
           </Pressable>
         </View>
 
         <ScrollView contentContainerStyle={{ padding: spacing.lg }} keyboardShouldPersistTaps="handled">
+          <FormLock locked={saving}>
           <Field label="Company Name *" value={companyName} onChangeText={setCompanyName} placeholder="e.g. Infosys" />
           <Field label="Job Title *" value={jobTitle} onChangeText={setJobTitle} placeholder="e.g. Frontend Developer" />
           <SearchableSelect
@@ -765,7 +773,8 @@ export function ExperienceModal({
             multiline
             placeholder="Key achievements and responsibilities..."
           />
-          <Button title="Save experience" onPress={submit} />
+          </FormLock>
+          <Button title="Save experience" onPress={submit} loading={saving} />
         </ScrollView>
       </View>
     </Modal>
@@ -781,7 +790,7 @@ export function EducationModal({
   visible: boolean;
   initial: CandidateEducation | null;
   onClose: () => void;
-  onSave: (edu: CandidateEducation) => void;
+  onSave: (edu: CandidateEducation) => Promise<boolean | void> | boolean | void;
 }) {
   const insets = useSafeAreaInsets();
   const { colors, spacing, typography, radius, fontFamily } = useTheme();
@@ -792,6 +801,7 @@ export function EducationModal({
   const [gradingType, setGradingType] = useState<'CGPA' | 'Percentage'>('CGPA');
   const [gradeValue, setGradeValue] = useState('');
   const [yearOfPassing, setYearOfPassing] = useState(String(new Date().getFullYear()));
+  const [saving, setSaving] = useState(false);
 
   const years = React.useMemo(() => {
     const arr: string[] = [];
@@ -810,7 +820,8 @@ export function EducationModal({
     setYearOfPassing(String(initial?.yearOfPassing || new Date().getFullYear()));
   }, [initial, visible]);
 
-  const submit = () => {
+  const submit = async () => {
+    if (saving) return;
     if (!educationLevel || !degree.trim() || !institutionName.trim() || !yearOfPassing) {
       return showAlert({
         type: 'warning',
@@ -828,21 +839,26 @@ export function EducationModal({
         });
       }
     }
-    onSave({
-      id: initial?.id,
-      educationLevel,
-      degree: degree.trim(),
-      specialization: specialization.trim() || null,
-      institutionName: institutionName.trim(),
-      gradingType,
-      gradeValue: gradeValue.trim() || null,
-      yearOfPassing: Number(yearOfPassing),
-    });
-    onClose();
+    setSaving(true);
+    try {
+      const ok = await onSave({
+        id: initial?.id,
+        educationLevel,
+        degree: degree.trim(),
+        specialization: specialization.trim() || null,
+        institutionName: institutionName.trim(),
+        gradingType,
+        gradeValue: gradeValue.trim() || null,
+        yearOfPassing: Number(yearOfPassing),
+      });
+      if (ok !== false) onClose();
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
-    <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
+    <Modal visible={visible} animationType="slide" onRequestClose={() => { if (!saving) onClose(); }}>
       <View
         style={{
           flex: 1,
@@ -855,12 +871,13 @@ export function EducationModal({
           <Text style={[typography.title, { color: colors.textPrimary, flex: 1 }]}>
             {initial ? 'Edit education' : 'Add education'}
           </Text>
-          <Pressable onPress={onClose} hitSlop={8} style={styles.closeBtn}>
+          <Pressable onPress={() => { if (!saving) onClose(); }} disabled={saving} hitSlop={8} style={styles.closeBtn}>
             <Ionicons name="close" size={24} color={colors.textPrimary} />
           </Pressable>
         </View>
 
         <ScrollView contentContainerStyle={{ padding: spacing.lg }} keyboardShouldPersistTaps="handled">
+          <FormLock locked={saving}>
           <SearchableSelect
             label="Education Level *"
             value={educationLevel}
@@ -940,8 +957,9 @@ export function EducationModal({
             options={years}
             onSelect={setYearOfPassing}
           />
+          </FormLock>
 
-          <Button title="Save education" onPress={submit} />
+          <Button title="Save education" onPress={submit} loading={saving} />
         </ScrollView>
       </View>
     </Modal>

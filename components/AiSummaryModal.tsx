@@ -163,11 +163,13 @@ export function AiSummaryModal({ visible, existingSummary, onClose, onAccept }: 
                     minHeight: 180,
                   },
                 ]}
+                editable={!saving}
               />
               <Button
                 title="Regenerate"
                 variant="outline"
                 icon="sparkles-outline"
+                disabled={saving}
                 onPress={generate}
               />
             </View>
@@ -176,7 +178,7 @@ export function AiSummaryModal({ visible, existingSummary, onClose, onAccept }: 
 
         <View style={{ flexDirection: 'row', gap: spacing.sm, paddingHorizontal: spacing.lg, paddingTop: spacing.sm }}>
           <View style={{ flex: 1 }}>
-            <Button title="Cancel" variant="outline" onPress={onClose} />
+            <Button title="Cancel" variant="outline" disabled={saving} onPress={onClose} />
           </View>
           <View style={{ flex: 1.5 }}>
             <Button

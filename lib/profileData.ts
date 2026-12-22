@@ -1,3 +1,4 @@
+import { City, Country, State } from 'country-state-city';
 import { Candidate } from './api';
 
 export const GENDER_OPTIONS = ['Male', 'Female', 'Other', 'Prefer not to say'] as const;
@@ -34,6 +35,26 @@ export const DEPARTMENT_CATEGORIES = [
 
 export const EMPLOYMENT_TYPES = ['Full-time', 'Part-time', 'Contract', 'Internship'] as const;
 export const WORK_MODES = ['Office', 'Hybrid', 'Remote'] as const;
+export const PREFERRED_INDUSTRIES = [
+  'IT / Software Development',
+  'FinTech',
+  'Banking & Financial Services',
+  'E-Commerce & Retail',
+  'Healthcare & Pharma',
+  'Engineering & Manufacturing',
+  'Logistics & Supply Chain',
+  'Sales & Marketing',
+  'Consulting & Advisory',
+  'Education & EdTech',
+  'Telecommunications',
+  'Media & Entertainment',
+  'Automotive',
+  'Real Estate & Construction',
+  'Hospitality & Travel',
+  'Human Resources & Staffing',
+  'Government & Public Sector',
+  'Other',
+] as const;
 export const CURRENCIES = ['INR', 'USD', 'EUR', 'GBP', 'AED', 'SGD'] as const;
 export const SALARY_PERIODS = ['Annual', 'Monthly'] as const;
 
@@ -162,6 +183,166 @@ export const LOCATION_TREE: Record<string, Record<string, string[]>> = {
     Singapore: ['Singapore'],
   },
 };
+
+export function getAllCountryNames(): string[] {
+  const names = Country.getAllCountries().map((c) => c.name);
+  const rest = names.filter((n) => n !== 'India').sort((a, b) => a.localeCompare(b));
+  return ['India', ...rest, 'Other'];
+}
+
+export function getStateNamesForCountry(countryName: string): string[] {
+  if (!countryName || countryName === 'Other') return [];
+  const matched = Country.getAllCountries().find(
+    (c) => c.name.toLowerCase() === countryName.trim().toLowerCase()
+  );
+  if (!matched) {
+    return LOCATION_TREE[countryName] ? Object.keys(LOCATION_TREE[countryName]) : [];
+  }
+  return State.getStatesOfCountry(matched.isoCode)
+    .map((s) => s.name)
+    .sort((a, b) => a.localeCompare(b));
+}
+
+export function getCityNamesForState(countryName: string, stateName: string): string[] {
+  if (!countryName || countryName === 'Other' || !stateName) return [];
+  const matchedCountry = Country.getAllCountries().find(
+    (c) => c.name.toLowerCase() === countryName.trim().toLowerCase()
+  );
+  if (!matchedCountry) {
+    return LOCATION_TREE[countryName]?.[stateName] || [];
+  }
+  const matchedState = State.getStatesOfCountry(matchedCountry.isoCode).find(
+    (s) => s.name.toLowerCase() === stateName.trim().toLowerCase()
+  );
+  if (!matchedState) {
+    return City.getCitiesOfCountry(matchedCountry.isoCode)
+      ?.map((c) => c.name)
+      .sort((a, b) => a.localeCompare(b)) || [];
+  }
+  return City.getCitiesOfState(matchedCountry.isoCode, matchedState.isoCode)
+    .map((c) => c.name)
+    .sort((a, b) => a.localeCompare(b));
+}
+
+export async function lookupPostalCodeByLocality(params: {
+  locality: string;
+  city?: string;
+  stateName?: string;
+  country?: string;
+}): Promise<string | null> {
+  const loc = params.locality.trim();
+  if (loc.length < 3) return null;
+  const countryLower = (params.country || '').trim().toLowerCase();
+  const cityLower = (params.city || '').trim().toLowerCase();
+  const stateLower = (params.stateName || '').trim().toLowerCase();
+
+  // India Post PIN code lookup when country is India (or unspecified)
+  if (!countryLower || countryLower === 'india') {
+    try {
+      const res = await fetch(`https://api.postalpincode.in/postoffice/${encodeURIComponent(loc)}`);
+      if (res.ok) {
+        const json = await res.json();
+        const postOffices: Array<{
+          Name?: string;
+          District?: string;
+          State?: string;
+          Pincode?: string;
+        }> = Array.isArray(json) && json[0]?.Status === 'Success' ? json[0]?.PostOffice || [] : [];
+        if (postOffices.length > 0) {
+          const best =
+            postOffices.find(
+              (po) =>
+                (cityLower && (po.District || '').toLowerCase().includes(cityLower)) ||
+                (stateLower && (po.State || '').toLowerCase().includes(stateLower))
+            ) || postOffices[0];
+          if (best?.Pincode) return String(best.Pincode).trim();
+        }
+      }
+    } catch {
+      /* fallback to Nominatim */
+    }
+  }
+
+  // Global fallback via OpenStreetMap Nominatim
+  try {
+    const query = [loc, params.city, params.stateName, params.country].filter(Boolean).join(', ');
+    const res = await fetch(
+      `https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=1&q=${encodeURIComponent(query)}`,
+      { headers: { Accept: 'application/json', 'User-Agent': 'GoJobSyncMobile/1.0' } }
+    );
+    if (res.ok) {
+      const list = await res.json();
+      const postcode = Array.isArray(list) ? list[0]?.address?.postcode : null;
+      if (postcode) return String(postcode).trim();
+    }
+  } catch {
+    /* ignore */
+  }
+  return null;
+}
+
+const COUNTRY_PHONE_DIGITS: Record<string, { min: number; max: number; example: string }> = {
+  india: { min: 10, max: 10, example: '9876543210' },
+  'united states': { min: 10, max: 10, example: '4155552671' },
+  canada: { min: 10, max: 10, example: '4165550199' },
+  'united kingdom': { min: 10, max: 11, example: '7911123456' },
+  'united arab emirates': { min: 9, max: 9, example: '501234567' },
+  singapore: { min: 8, max: 8, example: '81234567' },
+  australia: { min: 9, max: 9, example: '412345678' },
+  malaysia: { min: 9, max: 10, example: '123456789' },
+  'saudi arabia': { min: 9, max: 9, example: '501234567' },
+  qatar: { min: 8, max: 8, example: '33123456' },
+  kuwait: { min: 8, max: 8, example: '50123456' },
+  oman: { min: 8, max: 8, example: '91234567' },
+  bahrain: { min: 8, max: 8, example: '36123456' },
+  germany: { min: 10, max: 11, example: '15123456789' },
+  france: { min: 9, max: 9, example: '612345678' },
+};
+
+export function getPhoneRuleForCountry(countryName?: string): {
+  dialCode: string;
+  minDigits: number;
+  maxDigits: number;
+  example: string;
+} {
+  const clean = (countryName || 'India').trim();
+  const matched = Country.getAllCountries().find(
+    (c) => c.name.toLowerCase() === clean.toLowerCase()
+  );
+  const dialCode = matched?.phonecode
+    ? `+${matched.phonecode.replace(/^\+/, '')}`
+    : clean.toLowerCase() === 'india'
+      ? '+91'
+      : '';
+  const rule = COUNTRY_PHONE_DIGITS[clean.toLowerCase()] || {
+    min: 7,
+    max: 15,
+    example: 'Enter mobile number',
+  };
+  return {
+    dialCode,
+    minDigits: rule.min,
+    maxDigits: rule.max,
+    example: rule.example,
+  };
+}
+
+export function sanitizePhoneInput(raw: string, maxDigits: number): string {
+  return raw.replace(/\D/g, '').slice(0, maxDigits);
+}
+
+export function validatePhoneForCountry(countryName: string | undefined, phone: string): string | null {
+  const digits = phone.replace(/\D/g, '');
+  if (!digits) return 'Mobile number is required.';
+  const rule = getPhoneRuleForCountry(countryName);
+  if (digits.length < rule.minDigits || digits.length > rule.maxDigits) {
+    const label = countryName?.trim() || 'India';
+    return rule.minDigits === rule.maxDigits
+      ? `Mobile number for ${label} must be ${rule.maxDigits} digits.`
+      : `Mobile number for ${label} must be ${rule.minDigits}–${rule.maxDigits} digits.`;
+  }
+  return null;
+}
 
 export function validatePostalCode(country: string, code: string): string | null {
   const c = code.trim();

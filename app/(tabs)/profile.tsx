@@ -36,6 +36,7 @@ import {
   Button,
   Chip,
   Field,
+  FormLock,
   ScreenBackground,
   SectionHeader,
 } from '../../components/ui';
@@ -58,19 +59,43 @@ import {
   CURRENCIES,
   EMPLOYMENT_TYPES,
   GENDER_OPTIONS,
+  getAllCountryNames,
+  getCityNamesForState,
+  getPhoneRuleForCountry,
+  getStateNamesForCountry,
   getSuggestedJobRoles,
   LOCATION_TREE,
+  lookupPostalCodeByLocality,
   NOTICE_PERIODS,
   PREFERRED_DEPARTMENTS,
+  PREFERRED_INDUSTRIES,
   PREFERRED_LOCATIONS,
   SALARY_PERIODS,
+  sanitizePhoneInput,
   SUGGESTED_SKILLS,
+  validatePhoneForCountry,
   validatePostalCode,
   WORK_MODES,
 } from '../../lib/profileData';
 import { useTheme } from '../../lib/theme';
 
 const MAX_BYTES = 5 * 1024 * 1024;
+
+const SALARY_RANGES = [
+  '0 - 2 LPA',
+  '2 - 5 LPA',
+  '5 - 8 LPA',
+  '8 - 12 LPA',
+  '12 - 18 LPA',
+  '18 - 25 LPA',
+  '25+ LPA',
+];
+
+function formatSalaryDisplay(amount?: string, currency?: string, period?: string): string {
+  if (!amount) return 'Not added';
+  if (/lpa/i.test(amount)) return amount;
+  return `${currency || 'INR'} ${amount} (${period || 'Annual'})`;
+}
 
 function formatBytes(bytes?: number | null): string {
   if (!bytes) return '';
@@ -127,6 +152,7 @@ function ProfileForm() {
   const [locality, setLocality] = useState('');
   const [fullAddress, setFullAddress] = useState('');
   const [postalCode, setPostalCode] = useState('');
+  const [lookingUpPostal, setLookingUpPostal] = useState(false);
 
   // Skills, Experience, Education
   const [skills, setSkills] = useState<CandidateSkill[]>([]);
@@ -265,15 +291,37 @@ function ProfileForm() {
 
   const completion = useMemo(() => calculateProfileCompletion(candidate), [candidate]);
 
-  const countryOptions = useMemo(() => [...Object.keys(LOCATION_TREE), 'Other'], []);
-  const stateOptions = useMemo(
-    () => (LOCATION_TREE[country] ? Object.keys(LOCATION_TREE[country]) : []),
-    [country]
-  );
-  const cityOptions = useMemo(
-    () => (LOCATION_TREE[country]?.[stateName] ? LOCATION_TREE[country][stateName] : []),
-    [country, stateName]
-  );
+  const countryOptions = useMemo(() => getAllCountryNames(), []);
+  const stateOptions = useMemo(() => getStateNamesForCountry(country), [country]);
+  const cityOptions = useMemo(() => getCityNamesForState(country, stateName), [country, stateName]);
+  const phoneRule = useMemo(() => getPhoneRuleForCountry(country || 'India'), [country]);
+
+  useEffect(() => {
+    if (editingSection !== 'location') return;
+    const cleanLoc = locality.trim();
+    if (cleanLoc.length < 3) return;
+    let active = true;
+    const timer = setTimeout(async () => {
+      setLookingUpPostal(true);
+      try {
+        const found = await lookupPostalCodeByLocality({
+          locality: cleanLoc,
+          city,
+          stateName,
+          country,
+        });
+        if (active && found) {
+          setPostalCode(found);
+        }
+      } finally {
+        if (active) setLookingUpPostal(false);
+      }
+    }, 600);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [editingSection, locality, city, stateName, country]);
 
   const filteredSuggestions = useMemo(() => {
     const q = skillInput.trim().toLowerCase();
@@ -614,21 +662,33 @@ function ProfileForm() {
     });
   };
 
-  const persistChanges = async (overrides: Record<string, unknown> = {}) => {
+  const persistChanges = async (overrides: Record<string, unknown> = {}): Promise<boolean> => {
+    if (saving) return false;
     if (!name.trim() || !phone.trim()) {
-      return showAlert({
+      showAlert({
         type: 'warning',
         title: 'Required fields',
         message: 'Full name and mobile number are required.',
       });
+      return false;
+    }
+    const phoneErr = validatePhoneForCountry(country || 'India', phone);
+    if (phoneErr) {
+      showAlert({
+        type: 'warning',
+        title: 'Invalid mobile number',
+        message: phoneErr,
+      });
+      return false;
     }
     const postalErr = validatePostalCode(country, postalCode);
     if (postalErr) {
-      return showAlert({
+      showAlert({
         type: 'warning',
         title: 'Invalid postal code',
         message: postalErr,
       });
+      return false;
     }
 
     setSaving(true);
@@ -690,8 +750,10 @@ function ProfileForm() {
       });
       setEditingSection(null);
       showSuccessToast('Profile updated');
+      return true;
     } catch (e: any) {
       showRequestErrorAlert(e, { title: 'Could not save', onRetry: () => persistChanges(overrides) });
+      return false;
     } finally {
       setSaving(false);
     }
@@ -1048,10 +1110,21 @@ function ProfileForm() {
           defaultOpen
         >
           {editingSection === 'personal' ? (
-            <>
+            <FormLock locked={saving}>
               <Field label="Full Name *" value={name} onChangeText={setName} />
               <Field label="Email Address" value={candidate.email} editable={false} style={{ opacity: 0.7 }} />
-              <Field label="Mobile Number *" value={phone} onChangeText={setPhone} keyboardType="phone-pad" />
+              <Field
+                label={`Mobile Number * (${phoneRule.dialCode ? `${phoneRule.dialCode} • ` : ''}${
+                  phoneRule.minDigits === phoneRule.maxDigits
+                    ? `${phoneRule.maxDigits} digits`
+                    : `${phoneRule.minDigits}-${phoneRule.maxDigits} digits`
+                })`}
+                value={phone}
+                onChangeText={(txt) => setPhone(sanitizePhoneInput(txt, phoneRule.maxDigits))}
+                maxLength={phoneRule.maxDigits}
+                placeholder={phoneRule.example}
+                keyboardType="phone-pad"
+              />
               <Field label="Professional Headline" value={headline} onChangeText={setHeadline} placeholder="e.g. React Native Developer" />
               <SearchableSelect
                 label="Gender"
@@ -1083,13 +1156,13 @@ function ProfileForm() {
               <Field label="Portfolio / Website URL" value={portfolioUrl} onChangeText={setPortfolioUrl} autoCapitalize="none" placeholder="https://..." />
               <View style={{ flexDirection: 'row', gap: spacing.sm }}>
                 <View style={{ flex: 1 }}>
-                  <Button title="Cancel" variant="outline" onPress={cancelSectionEdit} />
+                  <Button title="Cancel" variant="outline" disabled={saving} onPress={cancelSectionEdit} />
                 </View>
                 <View style={{ flex: 1 }}>
                   <Button title="Save" onPress={() => persistChanges()} loading={saving} />
                 </View>
               </View>
-            </>
+            </FormLock>
           ) : (
             <View style={{ gap: spacing.xs }}>
               <ReadRow label="Full Name" value={name} />
@@ -1124,7 +1197,7 @@ function ProfileForm() {
           onEdit={() => setEditingSection('skills')}
         >
           {editingSection === 'skills' ? (
-            <>
+            <FormLock locked={saving}>
               <View style={{ flexDirection: 'row', gap: spacing.sm, marginBottom: spacing.md }}>
                 <TextInput
                   value={skillInput}
@@ -1213,13 +1286,13 @@ function ProfileForm() {
 
               <View style={{ flexDirection: 'row', gap: spacing.sm }}>
                 <View style={{ flex: 1 }}>
-                  <Button title="Cancel" variant="outline" onPress={cancelSectionEdit} />
+                  <Button title="Cancel" variant="outline" disabled={saving} onPress={cancelSectionEdit} />
                 </View>
                 <View style={{ flex: 1 }}>
                   <Button title="Save" onPress={() => persistChanges()} loading={saving} />
                 </View>
               </View>
-            </>
+            </FormLock>
           ) : skills.length > 0 ? (
             <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
               {skills.map((s) => (
@@ -1434,7 +1507,7 @@ function ProfileForm() {
           onEdit={() => setEditingSection('location')}
         >
           {editingSection === 'location' ? (
-            <>
+            <FormLock locked={saving}>
               <SearchableSelect
                 label="Country"
                 value={country}
@@ -1468,17 +1541,22 @@ function ProfileForm() {
                 onSelect={setCity}
               />
               <Field label="Locality / Area" value={locality} onChangeText={setLocality} placeholder="e.g. T. Nagar" />
+              {lookingUpPostal ? (
+                <Text style={[typography.caption, { color: colors.link, marginTop: -6, marginBottom: spacing.xs }]}>
+                  Looking up postal code...
+                </Text>
+              ) : null}
               <Field label="Full Address" value={fullAddress} onChangeText={setFullAddress} multiline placeholder="Street, apartment, landmark" />
               <Field label="Postal Code / PIN Code" value={postalCode} onChangeText={setPostalCode} placeholder="e.g. 600001" />
               <View style={{ flexDirection: 'row', gap: spacing.sm }}>
                 <View style={{ flex: 1 }}>
-                  <Button title="Cancel" variant="outline" onPress={cancelSectionEdit} />
+                  <Button title="Cancel" variant="outline" disabled={saving} onPress={cancelSectionEdit} />
                 </View>
                 <View style={{ flex: 1 }}>
                   <Button title="Save" onPress={() => persistChanges()} loading={saving} />
                 </View>
               </View>
-            </>
+            </FormLock>
           ) : (
             <View style={{ gap: spacing.xs }}>
               <ReadRow label="Country" value={country || 'Not added'} />
@@ -1496,7 +1574,7 @@ function ProfileForm() {
           title="Salary & Job Preferences"
           subtitle={
             expectedSalary
-              ? `Expected: ${expectedSalaryCurrency} ${expectedSalary} (${expectedSalaryPeriod})`
+              ? `Expected: ${formatSalaryDisplay(expectedSalary, expectedSalaryCurrency, expectedSalaryPeriod)}`
               : 'Salary, notice period, roles & locations'
           }
           icon="options-outline"
@@ -1504,36 +1582,30 @@ function ProfileForm() {
           onEdit={() => setEditingSection('preferences')}
         >
           {editingSection === 'preferences' ? (
-            <>
-              <Text style={[typography.heading, { color: colors.textPrimary, fontSize: 15, marginBottom: spacing.xs }]}>
-                Current Salary
-              </Text>
-              <View style={{ flexDirection: 'row', gap: spacing.sm }}>
-                <View style={{ flex: 0.9 }}>
-                  <SearchableSelect label="Currency" value={currentSalaryCurrency} options={CURRENCIES} onSelect={setCurrentSalaryCurrency} />
-                </View>
-                <View style={{ flex: 1.3 }}>
-                  <Field label="Amount" value={currentSalary} onChangeText={setCurrentSalary} keyboardType="numeric" placeholder="e.g. 600000" />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <SearchableSelect label="Period" value={currentSalaryPeriod} options={SALARY_PERIODS} onSelect={setCurrentSalaryPeriod} />
-                </View>
-              </View>
+            <FormLock locked={saving}>
+              <SearchableSelect
+                label="Current Salary"
+                value={currentSalary}
+                options={SALARY_RANGES}
+                onSelect={(val) => {
+                  setCurrentSalary(val);
+                  setCurrentSalaryCurrency('INR');
+                  setCurrentSalaryPeriod('Annual');
+                }}
+                placeholder="Select Current Salary"
+              />
 
-              <Text style={[typography.heading, { color: colors.textPrimary, fontSize: 15, marginBottom: spacing.xs }]}>
-                Expected Salary *
-              </Text>
-              <View style={{ flexDirection: 'row', gap: spacing.sm }}>
-                <View style={{ flex: 0.9 }}>
-                  <SearchableSelect label="Currency" value={expectedSalaryCurrency} options={CURRENCIES} onSelect={setExpectedSalaryCurrency} />
-                </View>
-                <View style={{ flex: 1.3 }}>
-                  <Field label="Amount *" value={expectedSalary} onChangeText={setExpectedSalary} keyboardType="numeric" placeholder="e.g. 900000" />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <SearchableSelect label="Period" value={expectedSalaryPeriod} options={SALARY_PERIODS} onSelect={setExpectedSalaryPeriod} />
-                </View>
-              </View>
+              <SearchableSelect
+                label="Expected Salary *"
+                value={expectedSalary}
+                options={SALARY_RANGES}
+                onSelect={(val) => {
+                  setExpectedSalary(val);
+                  setExpectedSalaryCurrency('INR');
+                  setExpectedSalaryPeriod('Annual');
+                }}
+                placeholder="Select Expected Salary"
+              />
 
               <SearchableSelect
                 label="Notice Period *"
@@ -1649,21 +1721,27 @@ function ProfileForm() {
               )}
               <SearchableSelect label="Preferred Employment Type" value={employmentType} options={EMPLOYMENT_TYPES} onSelect={setEmploymentType} />
               <SearchableSelect label="Preferred Work Mode" value={preferredWorkMode} options={WORK_MODES} onSelect={setPreferredWorkMode} />
-              <Field label="Preferred Industry" value={preferredIndustries} onChangeText={setPreferredIndustries} placeholder="e.g. Software / FinTech" />
+              <SearchableSelect
+                label="Preferred Industry"
+                value={preferredIndustries}
+                options={PREFERRED_INDUSTRIES}
+                onSelect={setPreferredIndustries}
+                placeholder="Select preferred industry"
+              />
 
               <View style={{ flexDirection: 'row', gap: spacing.sm }}>
                 <View style={{ flex: 1 }}>
-                  <Button title="Cancel" variant="outline" onPress={cancelSectionEdit} />
+                  <Button title="Cancel" variant="outline" disabled={saving} onPress={cancelSectionEdit} />
                 </View>
                 <View style={{ flex: 1 }}>
                   <Button title="Save" onPress={() => persistChanges()} loading={saving} />
                 </View>
               </View>
-            </>
+            </FormLock>
           ) : (
             <View style={{ gap: spacing.xs }}>
-              <ReadRow label="Current Salary" value={currentSalary ? `${currentSalaryCurrency} ${currentSalary} (${currentSalaryPeriod})` : 'Not added'} />
-              <ReadRow label="Expected Salary" value={expectedSalary ? `${expectedSalaryCurrency} ${expectedSalary} (${expectedSalaryPeriod})` : 'Not added'} />
+              <ReadRow label="Current Salary" value={formatSalaryDisplay(currentSalary, currentSalaryCurrency, currentSalaryPeriod)} />
+              <ReadRow label="Expected Salary" value={formatSalaryDisplay(expectedSalary, expectedSalaryCurrency, expectedSalaryPeriod)} />
               <ReadRow label="Notice Period" value={noticePeriod || 'Not added'} />
               <ReadRow label="Preferred Roles" value={preferredRoles || 'Not added'} />
               <ReadRow label="Locations" value={prefLocations.length ? prefLocations.join(', ') : 'Not added'} />
@@ -1795,13 +1873,14 @@ function ProfileForm() {
         visible={expModalOpen}
         initial={editingExpIdx !== null ? experiences[editingExpIdx] : null}
         onClose={() => setExpModalOpen(false)}
-        onSave={(exp) => {
+        onSave={async (exp) => {
           const next =
             editingExpIdx !== null
               ? experiences.map((x, i) => (i === editingExpIdx ? exp : x))
               : [exp, ...experiences];
-          setExperiences(next);
-          persistChanges({ experiences: next });
+          const ok = await persistChanges({ experiences: next });
+          if (ok) setExperiences(next);
+          return ok;
         }}
       />
 
@@ -1809,14 +1888,15 @@ function ProfileForm() {
         visible={eduModalOpen}
         initial={editingEduIdx !== null ? educations[editingEduIdx] : null}
         onClose={() => setEduModalOpen(false)}
-        onSave={(edu) => {
+        onSave={async (edu) => {
           const next = (
             editingEduIdx !== null
               ? educations.map((x, i) => (i === editingEduIdx ? edu : x))
               : [edu, ...educations]
           ).sort((a, b) => b.yearOfPassing - a.yearOfPassing);
-          setEducations(next);
-          persistChanges({ educations: next });
+          const ok = await persistChanges({ educations: next });
+          if (ok) setEducations(next);
+          return ok;
         }}
       />
     </ScrollView>

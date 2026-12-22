@@ -22,6 +22,24 @@ export { SectionHeader } from './SectionHeader';
 export { GradientHeader } from './GradientHeader';
 export { ScreenBackground } from './ScreenBackground';
 
+/** Disables all nested inputs, pickers, and buttons while a form request is in flight. */
+export function FormLock({
+  locked,
+  children,
+}: {
+  locked: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <View
+      pointerEvents={locked ? 'none' : 'auto'}
+      style={locked ? { opacity: 0.65 } : undefined}
+    >
+      {children}
+    </View>
+  );
+}
+
 export function Button({
   title,
   onPress,

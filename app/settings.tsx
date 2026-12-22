@@ -15,7 +15,7 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { AuthGate, Button, Field, SectionHeader } from '../components/ui';
+import { AuthGate, Button, Field, FormLock, SectionHeader } from '../components/ui';
 import { api, loadToken, saveToken } from '../lib/api';
 import { checkForAppUpdate, getInstalledAppVersion } from '../lib/appUpdate';
 import { useAuth } from '../lib/auth';
@@ -605,6 +605,7 @@ function SettingsBody() {
       <Modal visible={emailModal} transparent animationType="fade" onRequestClose={() => setEmailModal(false)}>
         <View style={styles.dialogBackdrop}>
           <View style={[styles.dialogCard, { backgroundColor: colors.surface, borderRadius: radius.lg, padding: spacing.xl }]}>
+            <FormLock locked={emailBusy}>
             <Text style={[typography.title, { color: colors.textPrimary, marginBottom: spacing.xs }]}>
               {t('settings.changeEmail')}
             </Text>
@@ -665,14 +666,16 @@ function SettingsBody() {
                 </View>
               </View>
             )}
+            </FormLock>
           </View>
         </View>
       </Modal>
 
       {/* 2FA Setup / Disable Modal */}
-      <Modal visible={twoFactorModal !== null} transparent animationType="fade" onRequestClose={() => setTwoFactorModal(null)}>
+      <Modal visible={twoFactorModal !== null} transparent animationType="fade" onRequestClose={() => { if (!twoFactorBusy) setTwoFactorModal(null); }}>
         <View style={styles.dialogBackdrop}>
           <View style={[styles.dialogCard, { backgroundColor: colors.surface, borderRadius: radius.lg, padding: spacing.xl }]}>
+            <FormLock locked={twoFactorBusy}>
             {twoFactorModal === 'enable' ? (
               <>
                 <Text style={[typography.title, { color: colors.textPrimary, marginBottom: spacing.xs }]}>
@@ -719,6 +722,7 @@ function SettingsBody() {
                 </View>
               </>
             )}
+            </FormLock>
           </View>
         </View>
       </Modal>

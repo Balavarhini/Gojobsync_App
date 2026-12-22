@@ -8,7 +8,7 @@ import {
   Text,
   View,
 } from 'react-native';
-import { Button, Field, GradientHeader, ScreenBackground } from '../components/ui';
+import { Button, Field, FormLock, GradientHeader, ScreenBackground } from '../components/ui';
 import { api } from '../lib/api';
 import { showAlert, showRequestErrorAlert, showToast } from '../lib/feedback';
 import { useTheme } from '../lib/theme';
@@ -89,6 +89,7 @@ export default function ForgotPasswordScreen() {
               },
             ]}
           >
+            <FormLock locked={busy}>
             <View style={{ gap: spacing.md }}>
               <Field
                 label="Registered Email"
@@ -122,6 +123,7 @@ export default function ForgotPasswordScreen() {
                 onPress={() => router.back()}
               />
             </View>
+            </FormLock>
           </View>
         </ScrollView>
       </KeyboardAvoidingView>

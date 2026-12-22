@@ -84,7 +84,7 @@ export async function saveRefreshToken(rt: string | null) {
 }
 
 export async function touchSessionActivity() {
-  await saveItem(STORAGE_KEYS.LAST_ACTIVE_AT, String(Date.now())).catch(() => {});
+  await saveItem(STORAGE_KEYS.LAST_ACTIVE_AT, String(Date.now())).catch(() => { });
 }
 
 export async function isSessionInactiveExpired(): Promise<boolean> {
@@ -236,9 +236,12 @@ export async function api<T = any>(
       console.log(`[API Network Error] ${method} ${url} (${Date.now() - startedAt}ms)`, err);
     }
     const isTimeout = err?.name === 'AbortError';
+    const isWrite = method !== 'GET' && method !== 'HEAD';
     throw new ApiError(
       isTimeout
-        ? 'Request timed out. Please check your connection and try again.'
+        ? isWrite
+          ? 'Request timed out. The save status is unknown — please check before retrying.'
+          : 'Request timed out. Please check your connection and try again.'
         : 'Please check your internet connection and try again.',
       0,
       path,

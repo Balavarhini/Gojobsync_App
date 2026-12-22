@@ -134,7 +134,14 @@ export default function Register() {
               keyboardType="email-address"
               placeholder="you@example.com"
             />
-            <Field label="Phone" value={v.phone} onChangeText={set('phone')} keyboardType="phone-pad" placeholder="+91 98765 43210" />
+            <Field
+              label="Phone"
+              value={v.phone}
+              onChangeText={(txt) => set('phone')(txt.replace(/[^\d+\s-]/g, ''))}
+              maxLength={16}
+              keyboardType="phone-pad"
+              placeholder="+91 9876543210"
+            />
             <Field
               label="Password"
               value={v.password}
