@@ -54,33 +54,15 @@ export function HomeHeader({
           </Pressable>
           <View style={styles.logoBadge}>
             <Image
-              source={
-                seasonalName === 'christmas'
-                  ? require('../../assets/icon-christmas.png')
-                  : require('../../assets/logo-mark.png')
-              }
+              source={require('../../assets/logo-home.png')}
               style={styles.logoImg}
-              resizeMode={seasonalName === 'christmas' ? 'cover' : 'contain'}
+              resizeMode="cover"
             />
           </View>
         </>
       }
       rightAccessory={
         <>
-          {seasonalName ? (
-            <Ionicons
-              name={
-                seasonalName === 'christmas'
-                  ? 'snow-outline'
-                  : seasonalName === 'newyear'
-                    ? 'sparkles-outline'
-                    : 'flame-outline'
-              }
-              size={18}
-              color={seasonalName === 'christmas' ? '#98E8DE' : '#FCD34D'}
-              style={{ marginRight: 2 }}
-            />
-          ) : null}
           <Pressable
             onPress={onPressNotifications}
             style={styles.bellBtn}

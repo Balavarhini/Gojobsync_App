@@ -176,9 +176,16 @@ export function SplashOverlay({
         ]}
       >
         <Image
-          source={require('../assets/logo-mark.png')}
-          style={styles.logo}
-          resizeMode="contain"
+          source={
+            seasonal?.name === 'christmas'
+              ? require('../assets/icon-christmas.png')
+              : require('../assets/logo-mark.png')
+          }
+          style={[
+            styles.logo,
+            seasonal?.name === 'christmas' ? { borderRadius: 24 } : undefined,
+          ]}
+          resizeMode={seasonal?.name === 'christmas' ? 'cover' : 'contain'}
         />
 
         <Text style={styles.brandTitle}>

@@ -152,7 +152,7 @@ export function HomeScreen() {
             <Ionicons
               name={
                 seasonal.name === 'christmas'
-                  ? 'snow-outline'
+                  ? 'gift-outline'
                   : seasonal.name === 'newyear'
                     ? 'sparkles-outline'
                     : 'flame-outline'
